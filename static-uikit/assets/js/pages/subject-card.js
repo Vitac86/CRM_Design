@@ -487,25 +487,33 @@
 
   /* ─── Document delivery (independent of document registration) ──────────── */
 
-  function buildDocumentDeliveryPayload(form, files, channel) {
-    return {
-      files: files.slice(),
-      subject: form.elements.subject.value.trim(),
-      message: form.elements.message.value,
-      requiresSignature: form.elements.requiresSignature.checked,
-      channel: channel
-    };
+  // Assign a unique name only when it collides with an existing attachment.
+  // Never infer content equality from file metadata or rename stored files.
+  function uniqueDeliveryFile(file, files) {
+    var usedNames = new Set(files.map(function (selected) { return selected.name; }));
+    if (!usedNames.has(file.name)) return file;
+
+    var dot = file.name.lastIndexOf('.');
+    var extension = dot > 0 ? file.name.slice(dot) : '';
+    var stem = (dot > 0 ? file.name.slice(0, dot) : file.name).replace(/ \(\d+\)$/, '');
+    var suffix = 1;
+    var name;
+    do {
+      name = stem + ' (' + suffix++ + ')' + extension;
+    } while (usedNames.has(name));
+
+    return new File([file], name, {
+      type: file.type,
+      lastModified: file.lastModified
+    });
   }
 
-  // Production integration point: replace only this demo adapter with the
-  // agreed delivery API. It receives real File objects, not input.files or
-  // an assumed multipart schema. Resolve on confirmed success; reject on failure.
-  function deliverDocuments(payload) {
-    return Promise.resolve({
-      message: 'Демо: подготовлено файлов — ' + payload.files.length +
-        ', канал — ' + (payload.channel === 'lk' ? 'личный кабинет' : 'email') +
-        '. Реальная отправка не выполнялась.'
-    });
+  // Static demo only. All arguments are ordinary local form values, not an
+  // API contract. Production may use its existing submit handler instead.
+  // Resolve only after confirmed delivery in production; reject on failure.
+  function simulateDocumentDelivery(files, subject, message, requiresSignature, channel) {
+    return Promise.resolve('Демо: отправка выполнена успешно. Документов: ' +
+      files.length + '. Реальная отправка не производилась.');
   }
 
   function setupDocumentDelivery() {
@@ -543,7 +551,7 @@
     function renderFiles() {
       fileList.textContent = '';
       fileSection.hidden = !selectedFiles.length;
-      fileCount.textContent = 'Прикреплённые файлы (' + selectedFiles.length + ')';
+      fileCount.textContent = selectedFiles.length ? 'Прикреплённые файлы (' + selectedFiles.length + ')' : '';
 
       selectedFiles.forEach(function (file, index) {
         var row = document.createElement('li');
@@ -599,11 +607,7 @@
           unsupported.push(file.name);
           return;
         }
-        var duplicate = selectedFiles.some(function (selected) {
-          return selected.name === file.name && selected.size === file.size &&
-            selected.lastModified === file.lastModified;
-        });
-        if (!duplicate) selectedFiles.push(file);
+        selectedFiles.push(uniqueDeliveryFile(file, selectedFiles));
       });
       renderFiles();
       clearStatus();
@@ -625,13 +629,23 @@
       if (isDocumentFileDrag(e)) e.preventDefault();
     });
 
-    clearButton.addEventListener('click', function () {
+    function clearAttachments() {
       selectedFiles.length = 0;
       fileInput.value = '';
       renderFiles();
-      clearStatus();
       showError('');
       dropzone.classList.remove('is-error');
+    }
+
+    function resetDeliveryForm() {
+      form.reset();
+      clearAttachments();
+      dropzone.classList.remove('is-dragover');
+    }
+
+    clearButton.addEventListener('click', function () {
+      clearAttachments();
+      clearStatus();
       dropzone.focus();
     });
 
@@ -648,19 +662,25 @@
         dropzone.focus();
         return;
       }
-      var payload = buildDocumentDeliveryPayload(form, selectedFiles, channel);
-      if (!payload.subject) {
+      var subject = form.elements.subject.value.trim();
+      if (!subject) {
         showError('Укажите тему отправки.');
         form.elements.subject.focus();
         return;
       }
 
+      // Read the File objects from the attachment array, not input.files.
+      // Production can use these values directly with its existing handler.
+      var files = selectedFiles.slice();
+      var message = form.elements.message.value;
+      var requiresSignature = form.elements.requiresSignature.checked;
       submitting = true;
       deliveryButtons.forEach(function (button) { button.disabled = true; });
       Promise.resolve().then(function () {
-        return deliverDocuments(payload);
-      }).then(function (result) {
-        status.textContent = result.message;
+        return simulateDocumentDelivery(files, subject, message, requiresSignature, channel);
+      }).then(function (successMessage) {
+        resetDeliveryForm();
+        status.textContent = successMessage;
         status.hidden = false;
       }).catch(function () {
         showError('Не удалось подготовить отправку. Проверьте данные и повторите попытку.');
