@@ -409,51 +409,267 @@
     cancelDocumentForm();
   }
 
+  // Shared picker/dropzone binding. Registration still consumes one file.
+  function isDocumentFileDrag(event) {
+    var transfer = event.dataTransfer;
+    return !!(transfer && (
+      (transfer.types && Array.prototype.indexOf.call(transfer.types, 'Files') !== -1) ||
+      (transfer.files && transfer.files.length)
+    ));
+  }
+
+  function bindDocumentFilePicker(dropzone, fileInput, onFiles, resetInput) {
+    var dragDepth = 0;
+
+    dropzone.addEventListener('dragenter', function (e) {
+      if (!isDocumentFileDrag(e)) return;
+      e.preventDefault();
+      dragDepth += 1;
+      dropzone.classList.add('is-dragover');
+    });
+
+    dropzone.addEventListener('dragover', function (e) {
+      if (!isDocumentFileDrag(e)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+      dropzone.classList.add('is-dragover');
+    });
+
+    dropzone.addEventListener('dragleave', function (e) {
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (e.relatedTarget && dropzone.contains(e.relatedTarget)) return;
+      if (!dragDepth || e.relatedTarget) {
+        dragDepth = 0;
+        dropzone.classList.remove('is-dragover');
+      }
+    });
+
+    dropzone.addEventListener('drop', function (e) {
+      dragDepth = 0;
+      dropzone.classList.remove('is-dragover');
+      if (!isDocumentFileDrag(e)) return;
+      e.preventDefault();
+      if (e.dataTransfer.files.length) onFiles(e.dataTransfer.files);
+    });
+
+    dropzone.addEventListener('click', function (e) {
+      if (e.target === fileInput || dropzone.hidden) return;
+      e.preventDefault();
+      fileInput.click();
+    });
+
+    dropzone.addEventListener('keydown', function (e) {
+      if (e.target === dropzone && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+        if (!e.repeat) fileInput.click();
+      }
+    });
+
+    fileInput.addEventListener('change', function () {
+      try {
+        if (fileInput.files && fileInput.files.length) onFiles(fileInput.files);
+      } finally {
+        if (resetInput) fileInput.value = '';
+      }
+    });
+  }
+
   function setupDocumentUpload() {
     var form = getDocumentForm();
     if (!form) return;
     var dropzone = form.querySelector('[data-role="document-dropzone"]');
     var fileInput = form.querySelector('[data-role="document-file-input"]');
     if (!dropzone || !fileInput) return;
-
-    dropzone.addEventListener('dragenter', function (e) {
-      e.preventDefault();
-      dropzone.classList.add('is-dragover');
+    bindDocumentFilePicker(dropzone, fileInput, function (files) {
+      selectDocumentFile(files[0]);
     }, false);
+  }
 
-    dropzone.addEventListener('dragover', function (e) {
-      e.preventDefault();
-      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
-      dropzone.classList.add('is-dragover');
-    }, false);
+  /* ─── Document delivery (independent of document registration) ──────────── */
 
-    dropzone.addEventListener('dragleave', function (e) {
-      if (!dropzone.contains(e.relatedTarget)) {
-        dropzone.classList.remove('is-dragover');
-      }
-    }, false);
+  function buildDocumentDeliveryPayload(form, files, channel) {
+    return {
+      files: files.slice(),
+      subject: form.elements.subject.value.trim(),
+      message: form.elements.message.value,
+      requiresSignature: form.elements.requiresSignature.checked,
+      channel: channel
+    };
+  }
 
-    dropzone.addEventListener('drop', function (e) {
-      e.preventDefault();
-      dropzone.classList.remove('is-dragover');
-      var files = e.dataTransfer && e.dataTransfer.files;
-      if (files && files.length > 0) {
-        selectDocumentFile(files[0]);
-      }
-    }, false);
+  // Production integration point: replace only this demo adapter with the
+  // agreed delivery API. It receives real File objects, not input.files or
+  // an assumed multipart schema. Resolve on confirmed success; reject on failure.
+  function deliverDocuments(payload) {
+    return Promise.resolve({
+      message: 'Демо: подготовлено файлов — ' + payload.files.length +
+        ', канал — ' + (payload.channel === 'lk' ? 'личный кабинет' : 'email') +
+        '. Реальная отправка не выполнялась.'
+    });
+  }
 
-    dropzone.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' || e.key === ' ') {
+  function setupDocumentDelivery() {
+    var form = subjectCardPage.querySelector('[data-form="document-delivery"]');
+    if (!form) return;
+
+    var dropzone = form.querySelector('[data-role="delivery-dropzone"]');
+    var fileInput = form.querySelector('[data-role="delivery-file-input"]');
+    var fileSection = form.querySelector('[data-role="delivery-files"]');
+    var fileList = form.querySelector('[data-role="delivery-file-list"]');
+    var fileCount = form.querySelector('[data-role="delivery-file-count"]');
+    var clearButton = form.querySelector('[data-action="clear-delivery-files"]');
+    var error = form.querySelector('[data-role="delivery-error"]');
+    var status = form.querySelector('[data-role="delivery-status"]');
+    var deliveryButtons = form.querySelectorAll('[data-delivery-channel]');
+    var allowedExtensions = fileInput.accept.toLowerCase().split(',').map(function (item) {
+      return item.trim();
+    });
+
+    // Single source of truth for delivery attachments. Never read input.files
+    // during submission: the native input is reset after every selection.
+    var selectedFiles = [];
+    var submitting = false;
+
+    function showError(message) {
+      error.textContent = message;
+      error.hidden = !message;
+    }
+
+    function clearStatus() {
+      status.textContent = '';
+      status.hidden = true;
+    }
+
+    function renderFiles() {
+      fileList.textContent = '';
+      fileSection.hidden = !selectedFiles.length;
+      fileCount.textContent = 'Прикреплённые файлы (' + selectedFiles.length + ')';
+
+      selectedFiles.forEach(function (file, index) {
+        var row = document.createElement('li');
+        row.className = 'crm-document-file-preview';
+
+        var info = document.createElement('div');
+        info.className = 'uk-flex uk-flex-middle uk-width-1-1 uk-width-expand@s';
+        var icon = document.createElement('span');
+        icon.setAttribute('uk-icon', 'file-text');
+        icon.setAttribute('aria-hidden', 'true');
+        icon.className = 'uk-margin-small-right';
+        var details = document.createElement('div');
+        details.className = 'uk-width-expand';
+        var name = document.createElement('strong');
+        name.setAttribute('data-role', 'document-file-name');
+        name.textContent = file.name;
+        name.title = file.name;
+        var size = document.createElement('span');
+        size.setAttribute('data-role', 'document-file-meta');
+        size.textContent = formatFileSize(file.size);
+        details.appendChild(name);
+        details.appendChild(size);
+        info.appendChild(icon);
+        info.appendChild(details);
+
+        var remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'uk-button uk-button-default crm-button crm-document-file-remove';
+        remove.textContent = 'Удалить';
+        remove.setAttribute('aria-label', 'Удалить файл ' + file.name);
+        remove.addEventListener('click', function () {
+          selectedFiles.splice(index, 1);
+          renderFiles();
+          clearStatus();
+          showError('');
+          var remaining = fileList.querySelectorAll('button');
+          if (remaining.length) remaining[Math.min(index, remaining.length - 1)].focus();
+          else dropzone.focus();
+        });
+
+        row.appendChild(info);
+        row.appendChild(remove);
+        fileList.appendChild(row);
+      });
+    }
+
+    function appendFiles(files) {
+      var unsupported = [];
+      Array.prototype.forEach.call(files, function (file) {
+        if (!(file instanceof File)) return;
+        var extension = /\.[^.]+$/.exec(file.name.toLowerCase());
+        if (!extension || allowedExtensions.indexOf(extension[0]) === -1) {
+          unsupported.push(file.name);
+          return;
+        }
+        var duplicate = selectedFiles.some(function (selected) {
+          return selected.name === file.name && selected.size === file.size &&
+            selected.lastModified === file.lastModified;
+        });
+        if (!duplicate) selectedFiles.push(file);
+      });
+      renderFiles();
+      clearStatus();
+      dropzone.classList.remove('is-error');
+      showError(unsupported.length ? 'Неподдерживаемый тип файла: ' + unsupported.join(', ') : '');
+    }
+
+    bindDocumentFilePicker(dropzone, fileInput, appendFiles, true);
+
+    // Prevent browser navigation for files dropped elsewhere in the form,
+    // without treating the subject/message fields as attachment drop targets.
+    form.addEventListener('dragover', function (e) {
+      if (isDocumentFileDrag(e) && !dropzone.contains(e.target)) {
         e.preventDefault();
-        fileInput.click();
+        e.dataTransfer.dropEffect = 'none';
       }
+    });
+    form.addEventListener('drop', function (e) {
+      if (isDocumentFileDrag(e)) e.preventDefault();
     });
 
-    fileInput.addEventListener('change', function () {
-      if (fileInput.files && fileInput.files.length > 0) {
-        selectDocumentFile(fileInput.files[0]);
-      }
+    clearButton.addEventListener('click', function () {
+      selectedFiles.length = 0;
+      fileInput.value = '';
+      renderFiles();
+      clearStatus();
+      showError('');
+      dropzone.classList.remove('is-error');
+      dropzone.focus();
     });
+
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (submitting) return;
+      var channel = e.submitter && e.submitter.getAttribute('data-delivery-channel');
+      if (channel !== 'lk' && channel !== 'email') return;
+      clearStatus();
+      showError('');
+      dropzone.classList.toggle('is-error', !selectedFiles.length);
+      if (!selectedFiles.length) {
+        showError('Прикрепите хотя бы один файл.');
+        dropzone.focus();
+        return;
+      }
+      var payload = buildDocumentDeliveryPayload(form, selectedFiles, channel);
+      if (!payload.subject) {
+        showError('Укажите тему отправки.');
+        form.elements.subject.focus();
+        return;
+      }
+
+      submitting = true;
+      deliveryButtons.forEach(function (button) { button.disabled = true; });
+      Promise.resolve().then(function () {
+        return deliverDocuments(payload);
+      }).then(function (result) {
+        status.textContent = result.message;
+        status.hidden = false;
+      }).catch(function () {
+        showError('Не удалось подготовить отправку. Проверьте данные и повторите попытку.');
+      }).finally(function () {
+        submitting = false;
+        deliveryButtons.forEach(function (button) { button.disabled = false; });
+      });
+    });
+    renderFiles();
   }
 
   /* ─── Client accounts ───────────────────────────────────────────────────── */
@@ -737,14 +953,6 @@
       return;
     }
 
-    var dropzoneEl = target.closest('[data-role="document-dropzone"]');
-    if (dropzoneEl && !dropzoneEl.hidden) {
-      var fileInputEl = dropzoneEl.querySelector('[data-role="document-file-input"]');
-      if (fileInputEl) fileInputEl.click();
-      event.preventDefault();
-      return;
-    }
-
     var downloadBtn = target.closest('[data-action="download-document"]');
     if (downloadBtn) {
       downloadDocument(downloadBtn);
@@ -797,4 +1005,5 @@
 
   syncRepresentativeExpiry();
   setupDocumentUpload();
+  setupDocumentDelivery();
 })();
