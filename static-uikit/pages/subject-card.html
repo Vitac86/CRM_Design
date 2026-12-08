@@ -844,6 +844,58 @@
                       </div>
                     </div>
 
+                    <form class="crm-document-form" data-form="document-delivery" novalidate>
+                      <div class="crm-document-form-head">
+                        <h3 class="crm-document-form-title">Документы и сопроводительный текст</h3>
+                        <p class="crm-document-form-subtitle">Добавьте файлы, укажите тему отправки и текст для клиента.</p>
+                      </div>
+
+                      <div class="crm-document-upload" data-role="delivery-upload">
+                        <label class="crm-document-form-label" for="delivery-file">Файлы *</label>
+                        <div class="crm-document-dropzone" data-role="delivery-dropzone" tabindex="0" role="button"
+                          aria-label="Выбрать файлы" aria-describedby="delivery-upload-help">
+                          <input id="delivery-file" class="crm-document-file-input" type="file" name="delivery_file"
+                            data-role="delivery-file-input" accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.txt" multiple hidden>
+                          <div class="crm-document-dropzone-icon" aria-hidden="true" uk-icon="cloud-upload"></div>
+                          <div class="crm-document-dropzone-text">
+                            <strong>Перетащите файлы сюда</strong>
+                            <span>или нажмите, чтобы выбрать файлы</span>
+                          </div>
+                          <p id="delivery-upload-help" class="crm-document-dropzone-help">
+                            PDF, DOC/DOCX, XLS/XLSX, JPG/PNG, TXT. Демо: файлы хранятся только в текущей вкладке.
+                          </p>
+                        </div>
+                        <div data-role="delivery-files" hidden>
+                          <div class="uk-flex uk-flex-between uk-flex-middle uk-flex-wrap uk-margin-small-bottom">
+                            <span class="crm-document-form-label" data-role="delivery-file-count" aria-live="polite"></span>
+                            <button class="uk-button uk-button-default crm-button crm-document-file-remove"
+                              type="button" data-action="clear-delivery-files">Удалить все</button>
+                          </div>
+                          <ul class="uk-list uk-margin-remove" data-role="delivery-file-list" aria-label="Прикреплённые файлы"></ul>
+                        </div>
+                      </div>
+
+                      <div class="crm-document-form-grid">
+                        <div class="crm-document-form-field crm-document-form-field-full">
+                          <label class="crm-document-form-label" for="delivery-subject">Тема отправки *</label>
+                          <input class="uk-input crm-input" id="delivery-subject" type="text" name="subject" required autocomplete="off">
+                        </div>
+                        <div class="crm-document-form-field crm-document-form-field-full">
+                          <label class="crm-document-form-label" for="delivery-message">Сопроводительный текст</label>
+                          <textarea class="uk-textarea crm-input" id="delivery-message" name="message" rows="3"></textarea>
+                        </div>
+                        <div class="crm-document-form-field crm-document-form-field-full">
+                          <label><input class="uk-checkbox" type="checkbox" name="requiresSignature" checked> Требует подписи</label>
+                        </div>
+                      </div>
+                      <p class="crm-document-form-error" data-role="delivery-error" role="alert" hidden></p>
+                      <p class="uk-alert uk-alert-success" data-role="delivery-status" role="status" hidden></p>
+                      <div class="crm-document-form-actions uk-flex-wrap">
+                        <button class="uk-button crm-button-primary crm-button" type="submit" data-delivery-channel="lk">Отправить в ЛК</button>
+                        <button class="uk-button uk-button-default crm-button" type="submit" data-delivery-channel="email">Отправить на email</button>
+                      </div>
+                    </form>
+
                     <div class="crm-card crm-subject-profile-section" data-entity="documents-list">
                       <div class="crm-table-wrapper crm-table-card">
                         <div class="crm-table">
