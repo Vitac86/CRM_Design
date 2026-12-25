@@ -209,7 +209,7 @@
     var levels = asset.assetId === fixture.example.assetId ? fixture.example.dates[date] : null;
     var primary = levels && levels[0], otc = levels && levels[1];
     var section = primary != null ? 1 : otc != null ? 101 : null;
-    var value = primary ?? otc ?? '0';
+    var value = section === 1 ? primary : section === 101 ? otc : '0';
     var currency = asset.calculation && asset.calculation.currency || (asset.assetId === fixture.example.assetId ? 'RUB' : '');
     var quote = {assetId:asset.assetId,date:date,value:value,currency:currency,unit:'per-security',
       section:section === 1 ? 'МБ ФР: T+' : section === 101 ? 'МБ ФР: OTC: Облигации с ЦК' : '',

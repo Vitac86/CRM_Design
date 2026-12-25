@@ -142,7 +142,8 @@ def main():
             browser.eval("window.fetch=orderTestLogFetch")
             type_search(browser,"extra-security-asset-id","GAZP")
             browser.eval(search+".dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}))")
-            qa.check("keyboard selects result by ID",wait_for("CRMInstrumentCatalog.getSecurity("+field("extra-security-asset-id")+".value)?.isin==='RU0007661625'"))
+            selected = "CRMInstrumentCatalog.getSecurity(" + field("extra-security-asset-id") + ".value)"
+            qa.check("keyboard selects result by ID", wait_for("(" + selected + " || {}).isin==='RU0007661625'"))
             browser.eval(field("extra-settlement-period")+".focus()")
             browser._send("Input.dispatchKeyEvent",{"type":"keyDown","key":"End","code":"End","windowsVirtualKeyCode":35})
             browser._send("Input.dispatchKeyEvent",{"type":"keyUp","key":"End","code":"End","windowsVirtualKeyCode":35})

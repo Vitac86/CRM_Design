@@ -12,6 +12,13 @@
     return String(value == null ? '' : value).trim();
   }
 
+  // A zero or an explicitly cleared field must override the reference value.
+  function firstDefined() {
+    for (var i = 0; i < arguments.length; i++) {
+      if (arguments[i] != null) return arguments[i];
+    }
+  }
+
   function formatAmount(raw) {
     var value = text(raw).replace(/\s/g, '').replace(',', '.');
     if (!/^\d+(?:\.\d+)?$/.test(value)) return text(raw);
@@ -317,15 +324,15 @@
   };
 
   function settlement(v) {
-    var choice = v['extra-settlement-period'] ?? (v.settlementMode === 'date' ? 'date' : v.settlementTenor);
-    if (choice === 'date') return {settlementMode:'date', settlementDateISO:text(v['extra-settlement-date'] ?? v.settlementDateISO)};
+    var choice = firstDefined(v['extra-settlement-period'], v.settlementMode === 'date' ? 'date' : v.settlementTenor);
+    if (choice === 'date') return {settlementMode:'date', settlementDateISO:text(firstDefined(v['extra-settlement-date'], v.settlementDateISO))};
     return {settlementMode:'tenor', settlementTenor:text(choice)};
   }
 
   // The market date is a reference-data lookup date only. Keep the order's own term for printing.
   function bondSettlementDate(asset, order) {
     if (order.settlementMode === 'date') return order.settlementDateISO;
-    var date = !order.settlementTenor && asset?.instrumentTerms?.marketSettlementDate;
+    var date = !order.settlementTenor && asset && asset.instrumentTerms && asset.instrumentTerms.marketSettlementDate;
     return calendarDate(date) ? date : '';
   }
 
@@ -342,7 +349,8 @@
     if (rows.some(function (r) { return !global.CRMOrderCalculation.decimal(r.value) || !r.source ||
         r.unit !== 'per-security' || formatAmount(r.value) !== formatAmount(first.value) || r.currency !== first.currency; }))
       return missing('Источник не подтвердил однозначное значение НКД на эту дату.');
-    var display = first.displayValue ?? global.CRMOrderCalculation.roundCurrency(first.value,first.currency);
+    var display = first.displayValue;
+    if (display == null) display = global.CRMOrderCalculation.roundCurrency(first.value,first.currency);
     return {value:String(first.value),displayText:formatDecimalInput(display),rawValue:first.rawValue,
       sourceStatus:first.sourceStatus,sourceSectionId:first.sourceSectionId,sourceTable:first.sourceTable,
       observationDate:first.observationDate,currency:first.currency || '',date:target,unit:first.unit,source:first.source,
@@ -357,18 +365,19 @@
       if (enteredCurrency) reference.currency = enteredCurrency;
       return reference;
     }
-    var input = String((legacy ? v['extra-accrued-manual'] : v['extra-accrued-input']) ?? '');
+    var input = String(firstDefined(legacy ? v['extra-accrued-manual'] : v['extra-accrued-input'], ''));
     var number = input.trim();
     var valid = global.CRMOrderCalculation.decimal(number);
+    var hasQuotes = data && data.quotes && data.quotes.length;
     var currency = enteredCurrency || reference.currency ||
-      (!data?.quotes?.length ? asset.instrumentTerms?.nominalCurrency || asset.calculation?.currency : '');
+      (hasQuotes ? '' : (asset.instrumentTerms || {}).nominalCurrency || (asset.calculation || {}).currency);
     return {edited:true,displayText:legacy && valid ? formatAmount(input) : input,value:valid ? number.replace(/\s/g,'').replace(',','.') : '',
       currency:currency || '',date:target || (legacy && v['extra-accrued-date']) || '',unit:'per-security',source:'Введено вручную'};
   }
 
   function bondOptions(asset,v) {
     if (!asset || asset.source !== 'QORT') return {};
-    var tradeDate = text(v['extra-trade-date'] ?? v['extra-order-date']);
+    var tradeDate = text(firstDefined(v['extra-trade-date'], v['extra-order-date']));
     // Previously prepared orders retain their explicit price convention when printed again.
     var oldMode = v['extra-quotation-mode'], terms = asset.instrumentTerms || {};
     var quotation = oldMode === 'cash' || oldMode === 'reference' && terms.quotation === 'cash' ? 'cash' : 'percent';
@@ -382,7 +391,7 @@
     var terms = data && data.terms || asset.instrumentTerms;
     if (!terms || !terms.settlementCurrency) return [];
     var pay = terms.settlementCurrency;
-    if (text(v['extra-settlement-currency'] ?? pay).toUpperCase() !== pay) return [];
+    if (text(firstDefined(v['extra-settlement-currency'], pay)).toUpperCase() !== pay) return [];
     var principal = options.quotation === 'cash' ? asset.instrumentTerms.quoteCurrency : terms.nominalCurrency;
     var accrued = !terms.quoteIncludesAccrued && text(interest.currency).toUpperCase();
     var currencies = [principal, accrued];
@@ -435,8 +444,11 @@
     var dated = isBond ? datedBondSpec(spec,data,target,interest,options,rates) : spec;
     var priceCurrency = branch === 'security' && v['extra-security-currency'] != null
       ? text(v['extra-security-currency']).toUpperCase() : (spec && spec.currency || '');
-    var defaultSettlement = item?.instrumentTerms?.settlementCurrency ?? spec?.settlementCurrency ?? spec?.currency ?? item?.quote ?? '';
-    var settlementCurrency = v['extra-settlement-currency'] ?? defaultSettlement;
+    var defaultSettlement = firstDefined(
+      item && item.instrumentTerms && item.instrumentTerms.settlementCurrency,
+      spec && spec.settlementCurrency, spec && spec.currency, item && item.quote, ''
+    );
+    var settlementCurrency = firstDefined(v['extra-settlement-currency'], defaultSettlement);
     var pay = text(settlementCurrency).toUpperCase();
     if (isBond && dated && pay && pay !== defaultSettlement) {
       var percent = dated.formula === 'bond-percent';
@@ -458,7 +470,7 @@
       result = math.unavailable('Для выбранного рынка нет подтверждённой спецификации расчёта.');
     else if (branch === 'security' && spec && priceCurrency !== spec.currency)
       result = math.unavailable('Для выбранной валюты цены отсутствует спецификация расчёта.');
-    else if (pay !== (dated?.settlementCurrency || defaultSettlement))
+    else if (pay !== (dated && dated.settlementCurrency || defaultSettlement))
       result = math.unavailable('Валюта расчётов отличается от валюты спецификации.');
     else if (options.tradeDate && orderSettlement.settlementDateISO && options.tradeDate > orderSettlement.settlementDateISO)
       result = math.unavailable('Дата сделки должна быть не позже даты расчётов.');
@@ -572,11 +584,11 @@
       if (keys) {
         var limit = v['extra-order-kind'] === 'limit';
         copy([keys[0],keys[1],keys[2]]);
-        out[keys[2]] = String(out[keys[2]] ?? '');
+        out[keys[2]] = String(firstDefined(out[keys[2]], ''));
         if (!/^[1-9]\d*$/.test(String(v[keys[1]] || '').replace(/ /g,''))) issue(keys[1], 'Укажите положительное целое количество.');
         if (trade.branch==='security') {
           oneOf('extra-repo-ccp',['yes','no']); copy(['extra-repo-ccp']); deriveSecurity(out,limit);
-          out['extra-security-currency'] = v['extra-security-currency'] ?? trade.currency;
+          out['extra-security-currency'] = firstDefined(v['extra-security-currency'], trade.currency);
           keep(['extra-security-currency']);
           if (trade.quotation === 'bond-percent' && global.CRMOrderCalculation.decimal(v[keys[2]])) out['extra-security-price'] += ' %';
           if (trade.isBond) {
@@ -608,7 +620,7 @@
           oneOf('extra-fx-swap-ccp',['yes','no']); copy(['extra-fx-swap-ccp']); deriveFx(out,limit);
         } else deriveDerivative(out,limit);
         keep(['extra-order-amount','extra-settlement-currency']);
-        var amount = String(v['extra-order-amount'] ?? formatDecimalInput(result.value,true));
+        var amount = String(v['extra-order-amount'] == null ? formatDecimalInput(result.value,true) : v['extra-order-amount']);
         var currency = trade.settlementCurrency;
         var showCurrency = currency && (trade.branch !== 'security' || currency !== out['extra-security-currency']);
         out[keys[3]] = showCurrency && (amount || v['extra-settlement-currency']) ? [amount,currency].filter(Boolean).join(' ') : amount;

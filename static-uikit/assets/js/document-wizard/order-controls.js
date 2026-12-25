@@ -66,7 +66,7 @@
       if (changed === 'extra-security-currency') state.priceCurrencyEdited = true;
       if (changed === 'extra-settlement-currency') state.settlementCurrencyEdited = true;
       if (instrument !== state.instrument || trade.branch !== state.branch) {
-        if (trade.branch === 'security' && !state.priceCurrencyEdited) set('extra-security-currency',trade.spec?.currency || '');
+        if (trade.branch === 'security' && !state.priceCurrencyEdited) set('extra-security-currency',trade.spec && trade.spec.currency || '');
         if (!state.settlementCurrencyEdited) set('extra-settlement-currency',trade.defaultSettlement);
       }
       state.branch = trade.branch;

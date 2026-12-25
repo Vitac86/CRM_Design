@@ -27,7 +27,7 @@
 
   function roundCurrency(value, currency) {
     var amount = decimal(value);
-    if (!amount || !/^[A-Z]{3}$/.test(currency)) return String(value ?? '');
+    if (!amount || !/^[A-Z]{3}$/.test(currency)) return String(value == null ? '' : value);
     var digits = new Intl.NumberFormat('ru', {style:'currency',currency:currency}).resolvedOptions().maximumFractionDigits;
     return roundedValue(amount,digits);
   }
@@ -73,7 +73,7 @@
         return unavailable('Нет НКД на дату расчётов.');
       interest = multiplied(q,perBond);
     }
-    var baseDigits = (percent ? spec.nominalDigits : spec.minorDigits) ?? spec.minorDigits;
+    var baseDigits = percent && spec.nominalDigits != null ? spec.nominalDigits : spec.minorDigits;
     var interestDigits = accruedCurrency === base ? baseDigits :
       new Intl.NumberFormat('ru',{style:'currency',currency:accruedCurrency}).resolvedOptions().maximumFractionDigits;
     var components = {price:roundedValue(principal,baseDigits),priceCurrency:base,
@@ -82,7 +82,8 @@
       subtotal:base === accruedCurrency || !interest.n ? roundedValue(added(principal,interest),baseDigits) : ''};
     var cleanPay = converted(principal,base,pay,spec), accruedPay = converted(interest,accruedCurrency,pay,spec);
     if (!cleanPay || !accruedPay) return Object.assign(unavailable('Для пересчёта нужен курс на дату сделки.'),{components:components});
-    var value = roundedValue(added(cleanPay,accruedPay),spec.settlementDigits ?? spec.minorDigits);
+    var settlementDigits = spec.settlementDigits == null ? spec.minorDigits : spec.settlementDigits;
+    var value = roundedValue(added(cleanPay,accruedPay),settlementDigits);
     if (!/[1-9]/.test(value)) return unavailable('После округления сумма равна нулю.',true);
     return {mode:'auto',value:value,currency:pay,components:components,source:spec.source};
   }
