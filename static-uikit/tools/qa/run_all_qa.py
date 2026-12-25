@@ -89,6 +89,7 @@ SUITES = [
     ("reviewed operator ranges", "run_reviewed_operator_range_tests.py", []),
     ("preflight/render agreement", "run_preflight_render_agreement_tests.py", []),
     ("Document Wizard", "run_wizard_tests.py", []),
+    ("Document delivery compatibility", "run_document_delivery_tests.py", []),
     # Приложение 7 is three forms in one file and four mutually exclusive
     # instrument blocks inside one of them. Its own suite drives each
     # branch through the real page and reads the result out of the PDF.

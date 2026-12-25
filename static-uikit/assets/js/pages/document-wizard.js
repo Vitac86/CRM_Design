@@ -4583,6 +4583,19 @@
     return generateSinglePdf(doc, subject);
   }
 
+  // Restore the button on both paths, including in browsers without Promise.finally.
+  function finishPdfGeneration(task, button, label, onError) {
+    function restoreButton() {
+      if (!button) return;
+      button.disabled = false;
+      button.textContent = label;
+    }
+    task.then(restoreButton, function (err) {
+      restoreButton();
+      onError(err);
+    });
+  }
+
   function generateSinglePdf(doc, subject) {
     resetPdfStatus();
 
@@ -4618,7 +4631,7 @@
     setPdfStatus('Формируем PDF…');
     setActiveStep(3);
 
-    generatePdfFromTemplate(payload)
+    var task = generatePdfFromTemplate(payload)
       .then(function (blob) {
         var results = [{
           id: doc.id, blob: blob, filename: payload.pdfFilename,
@@ -4640,13 +4653,10 @@
         // No endpoint configured: never upload, local download only.
         setPdfStatus('PDF сформирован: 1 файл. Файл не отправлялся.', 'ok');
         renderExpansionNotice();
-      })
-      .catch(function (err) {
-        handleGenerationError(err, doc, function () { generateSinglePdf(doc, subject); });
-      })
-      .finally(function () {
-        if (btn) { btn.disabled = false; btn.textContent = original || 'Сформировать PDF'; }
       });
+    finishPdfGeneration(task, btn, original || 'Сформировать PDF', function (err) {
+      handleGenerationError(err, doc, function () { generateSinglePdf(doc, subject); });
+    });
   }
 
   // A layout overflow is not a generic failure: the preflight knows exactly
@@ -4712,7 +4722,7 @@
       });
     });
 
-    Promise.all(tasks)
+    var task = Promise.all(tasks)
       .then(function (results) {
         renderDownloadLinks(results);
 
@@ -4733,14 +4743,11 @@
         // No endpoint configured: never upload, local downloads only.
         setPdfStatus(head + ' Файлы не отправлялись.', 'ok');
         renderExpansionNotice();
-      })
-      .catch(function (err) {
-        handleGenerationError(err, doc, function () { generatePdfPackage(doc, subject); },
-          'Не удалось сформировать PDF-комплект.');
-      })
-      .finally(function () {
-        if (btn) { btn.disabled = false; btn.textContent = original || 'Сформировать комплект PDF'; }
       });
+    finishPdfGeneration(task, btn, original || 'Сформировать комплект PDF', function (err) {
+      handleGenerationError(err, doc, function () { generatePdfPackage(doc, subject); },
+        'Не удалось сформировать PDF-комплект.');
+    });
   }
 
   // ── Error display ─────────────────────────────────────────────────────────

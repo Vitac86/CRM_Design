@@ -528,7 +528,9 @@
     var clearButton = form.querySelector('[data-action="clear-delivery-files"]');
     var error = form.querySelector('[data-role="delivery-error"]');
     var status = form.querySelector('[data-role="delivery-status"]');
-    var deliveryButtons = form.querySelectorAll('[data-delivery-channel]');
+    var deliveryButtons = Array.prototype.slice.call(
+      form.querySelectorAll('button[type="submit"][data-delivery-channel]')
+    );
     var allowedExtensions = fileInput.accept.toLowerCase().split(',').map(function (item) {
       return item.trim();
     });
@@ -649,12 +651,36 @@
       dropzone.focus();
     });
 
+    // Some browsers dispatch a plain submit event without SubmitEvent.submitter.
+    // Keep the actual activation only through its default action, including Enter.
+    var pendingClick = null;
+    deliveryButtons.forEach(function (button) {
+      button.addEventListener('click', function (event) {
+        var click = { button: button, event: event };
+        pendingClick = click;
+        window.setTimeout(function () {
+          if (pendingClick === click) pendingClick = null;
+        }, 0);
+      });
+    });
+
+    function setSubmitting(value) {
+      submitting = value;
+      deliveryButtons.forEach(function (button) { button.disabled = value; });
+    }
+
     form.addEventListener('submit', function (e) {
       e.preventDefault();
+      var click = pendingClick;
+      pendingClick = null;
       if (submitting) return;
-      var channel = e.submitter && e.submitter.getAttribute('data-delivery-channel');
-      if (channel !== 'lk' && channel !== 'email') return;
+      var button = e.submitter || (click && !click.event.defaultPrevented && click.button);
+      var channel = deliveryButtons.indexOf(button) !== -1 && button.getAttribute('data-delivery-channel');
       clearStatus();
+      if (channel !== 'lk' && channel !== 'email') {
+        showError('Выберите способ отправки документа.');
+        return;
+      }
       showError('');
       dropzone.classList.toggle('is-error', !selectedFiles.length);
       if (!selectedFiles.length) {
@@ -674,19 +700,18 @@
       var files = selectedFiles.slice();
       var message = form.elements.message.value;
       var requiresSignature = form.elements.requiresSignature.checked;
-      submitting = true;
-      deliveryButtons.forEach(function (button) { button.disabled = true; });
+      setSubmitting(true);
       Promise.resolve().then(function () {
         return simulateDocumentDelivery(files, subject, message, requiresSignature, channel);
       }).then(function (successMessage) {
         resetDeliveryForm();
         status.textContent = successMessage;
         status.hidden = false;
-      }).catch(function () {
+      }).then(function () {
+        setSubmitting(false);
+      }, function () {
+        setSubmitting(false);
         showError('Не удалось подготовить отправку. Проверьте данные и повторите попытку.');
-      }).finally(function () {
-        submitting = false;
-        deliveryButtons.forEach(function (button) { button.disabled = false; });
       });
     });
     renderFiles();
