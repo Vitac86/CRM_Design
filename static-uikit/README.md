@@ -66,7 +66,10 @@ Page-specific scripts (active only when the matching HTML file explicitly links 
 - `subject-edit-individual.html` → `assets/js/pages/subject-edit.js` + `assets/js/pages/subject-edit-individual.js` (the latter renders only the `?blocks=` sections and the selected-block summary chips for individuals)
 - `subject-edit-select.html` → `assets/js/pages/subject-edit-select.js` (shared selection page; renders the individual or company block grid based on `?type=`/subject prefix)
 - `subject-register.html` → `assets/js/pages/subject-register.js`
-- `trading-card.html` → `assets/js/pages/trading-card.js`
+- `trading.html` → `assets/js/pages/trading-quik.js` (all profiles, independent of list filters and pagination)
+- `trading-card.html` → `assets/js/pages/trading-card.js` + `assets/js/pages/trading-quik.js` (manual actions for one UID)
+
+QUIK controls are static demos. Registry changes use `data-demo-quik-change` fixtures, never a count of visible rows or a count of UIDs. Manual comparison is read-only. Adding an extra contract code and reissuing a password require separate confirmation and are never part of the bulk action. No credentials are generated, no data is sent, and demo state resets on reload.
 
 ## Page-specific CSS
 `crm-static.css` already bundles most page CSS via `@import`. The files below are **not** included in `crm-static.css` and are loaded only when their matching page explicitly links them:

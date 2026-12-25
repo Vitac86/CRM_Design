@@ -285,6 +285,7 @@
                       + Выдать терминал
                     </button>
                   </div>
+                  <p class="crm-quik-hint">Ручные действия применяются только к выбранному UID. Обновление прав их не запускает.</p>
                   <div class="crm-terminals-list">
 
                     <!-- QUIK Desktop -->
@@ -300,7 +301,7 @@
                         </div>
                         <div class="crm-terminal-field">
                           <dt>UID</dt>
-                          <dd>QD-1011</dd>
+                          <dd data-role="quik-uid">QD-1011</dd>
                         </div>
                         <div class="crm-terminal-field">
                           <dt>Выдан</dt>
@@ -311,6 +312,11 @@
                           <dd>10.24.11.18</dd>
                         </div>
                       </dl>
+                      <div class="crm-terminal-actions" role="group" aria-label="Ручные действия для UID QD-1011">
+                        <button type="button" class="uk-button uk-button-default crm-button" data-action="compare-quik-rights" aria-haspopup="dialog" aria-controls="quik-dialog">Сверить права</button>
+                        <button type="button" class="uk-button uk-button-default crm-button" data-action="add-quik-code" aria-haspopup="dialog" aria-controls="quik-dialog">Добавить код договора</button>
+                        <button type="button" class="uk-button uk-button-default crm-button" data-action="reset-terminal-password" aria-haspopup="dialog" aria-controls="quik-dialog">Перевыдать пароль</button>
+                      </div>
                     </div>
 
                     <!-- QUIK Mobile -->
@@ -326,7 +332,7 @@
                         </div>
                         <div class="crm-terminal-field">
                           <dt>UID</dt>
-                          <dd>QM-1011</dd>
+                          <dd data-role="quik-uid">QM-1011</dd>
                         </div>
                         <div class="crm-terminal-field">
                           <dt>Выдан</dt>
@@ -337,15 +343,10 @@
                           <dd>12.04.2027</dd>
                         </div>
                       </dl>
-                      <div class="crm-terminal-actions">
-                        <button
-                          class="uk-button uk-button-default crm-button"
-                          type="button"
-                          data-action="reset-terminal-password"
-                          data-terminal="quik-mobile"
-                        >
-                          Обновить пароль
-                        </button>
+                      <div class="crm-terminal-actions" role="group" aria-label="Ручные действия для UID QM-1011">
+                        <button type="button" class="uk-button uk-button-default crm-button" data-action="compare-quik-rights" aria-haspopup="dialog" aria-controls="quik-dialog">Сверить права</button>
+                        <button type="button" class="uk-button uk-button-default crm-button" data-action="add-quik-code" aria-haspopup="dialog" aria-controls="quik-dialog">Добавить код договора</button>
+                        <button type="button" class="uk-button uk-button-default crm-button" data-action="reset-terminal-password" aria-haspopup="dialog" aria-controls="quik-dialog">Перевыдать пароль</button>
                       </div>
                     </div>
 
@@ -362,13 +363,18 @@
                         </div>
                         <div class="crm-terminal-field">
                           <dt>UID</dt>
-                          <dd>WQ-1011</dd>
+                          <dd data-role="quik-uid">WQ-1011</dd>
                         </div>
                         <div class="crm-terminal-field">
                           <dt>Выдан</dt>
                           <dd>01.03.2026</dd>
                         </div>
                       </dl>
+                      <div class="crm-terminal-actions" role="group" aria-label="Ручные действия для UID WQ-1011">
+                        <button type="button" class="uk-button uk-button-default crm-button" data-action="compare-quik-rights" aria-haspopup="dialog" aria-controls="quik-dialog">Сверить права</button>
+                        <button type="button" class="uk-button uk-button-default crm-button" data-action="add-quik-code" aria-haspopup="dialog" aria-controls="quik-dialog">Добавить код договора</button>
+                        <button type="button" class="uk-button uk-button-default crm-button" data-action="reset-terminal-password" aria-haspopup="dialog" aria-controls="quik-dialog">Перевыдать пароль</button>
+                      </div>
                     </div>
 
                   </div>
@@ -380,48 +386,36 @@
           </ul>
 
         </div>
-
-        <!-- ── Password reset modal ──────────────────────────────────────── -->
-        <div class="crm-modal" data-role="terminal-password-modal" hidden>
-          <div class="crm-modal-backdrop" data-action="close-terminal-password-modal"></div>
-          <div class="crm-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="terminal-password-modal-title">
-            <button
-              class="crm-modal-close"
-              type="button"
-              aria-label="Закрыть"
-              data-action="close-terminal-password-modal"
-            >
-              ×
-            </button>
-            <h3 id="terminal-password-modal-title">Обновить пароль</h3>
-            <p>Вы собираетесь сбросить пароль для терминала <strong>QUIK Mobile</strong>. Клиенту будет направлен новый временный пароль.</p>
-            <div class="crm-modal-actions">
-              <button
-                class="uk-button crm-button-primary crm-button"
-                type="button"
-                data-action="confirm-terminal-password"
-              >
-                Подтвердить
-              </button>
-              <button
-                class="uk-button uk-button-default crm-button"
-                type="button"
-                data-action="close-terminal-password-modal"
-              >
-                Отмена
-              </button>
-            </div>
-          </div>
-        </div>
-
       </div>
       </section>
     </main>
   </div>
 </div>
+<!-- Demo only. The scope is either all QUIK users or the selected UID. -->
+<dialog class="crm-modal-dialog crm-quik-dialog" id="quik-dialog" aria-labelledby="quik-title" aria-describedby="quik-scope quik-description quik-note">
+  <button class="crm-modal-close" type="button" aria-label="Закрыть" data-action="close-quik-dialog">×</button>
+  <h3 id="quik-title" tabindex="-1"></h3>
+  <p id="quik-scope"></p>
+  <dl class="crm-quik-summary"></dl>
+  <p id="quik-description"></p>
+  <label class="crm-quik-code" hidden>
+    Дополнительный договор
+    <select class="uk-select">
+      <option value="">Выберите действующий договор</option>
+      <option value="DEMO-02">DEMO-02 · Доверенность до 30.06.2027</option>
+      <option value="DEMO-03">DEMO-03 · Доверенность до 31.12.2027</option>
+    </select>
+  </label>
+  <p id="quik-note">Демо · Данные в QUIK не изменятся.</p>
+  <div class="crm-modal-actions">
+    <button type="button" class="uk-button uk-button-default crm-button" data-action="close-quik-dialog" autofocus>Отмена</button>
+    <button type="button" class="uk-button crm-button-primary crm-button" data-action="confirm-quik"></button>
+  </div>
+</dialog>
 <script src="../assets/js/uikit.min.js"></script>
 <script src="../assets/js/uikit-icons.min.js"></script>
 <script src="../assets/js/crm-static.js"></script>
 <script src="../assets/js/pages/trading-card.js"></script>
+<script src="../assets/js/pages/trading-quik.js"></script>
 </body>
 </html>

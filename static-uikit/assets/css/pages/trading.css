@@ -378,7 +378,16 @@ body[data-page="trading-card"] {
 .crm-page[data-page="trading-card"] .crm-terminal-actions {
   margin-top: 12px;
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
+}
+
+.crm-page[data-page="trading-card"] .crm-terminal-actions .crm-button {
+  min-height: 30px;
+  padding: 0 11px;
+  line-height: 28px;
+  border-radius: 7px;
+  font-size: 12px;
 }
 
 .crm-trading-toast {
@@ -402,6 +411,120 @@ body[data-page="trading-card"] {
 .crm-trading-toast.is-visible {
   opacity: 1;
   transform: translateY(0);
+}
+
+/* QUIK previews, shared by the registry and the selected terminal. */
+.crm-page[data-page="trading"] .crm-trading-actions [data-action="sync-all-quik-rights"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  line-height: 1.35;
+  padding-block: 8px;
+  white-space: normal;
+}
+
+.crm-quik-hint {
+  margin: 0 0 12px;
+  color: var(--crm-text-secondary);
+  font-size: 13px;
+}
+
+.crm-quik-dialog {
+  box-sizing: border-box;
+  width: min(462px, calc(100% - 28px));
+  max-height: calc(100% - 32px);
+  margin: auto;
+  padding: 22px;
+  border: var(--crm-layer-card-border);
+  border-radius: var(--crm-radius-lg);
+  color: var(--crm-text);
+  background: var(--crm-surface);
+  box-shadow: var(--crm-shadow-md);
+  line-height: 1.5;
+}
+
+.crm-quik-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.42);
+}
+
+.crm-quik-dialog [hidden] {
+  display: none;
+}
+
+.crm-quik-summary {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 12px;
+  margin: 16px 0;
+  padding: 14px;
+  border-radius: var(--crm-radius-md);
+  background: var(--crm-bg);
+  font-size: 13px;
+}
+
+.crm-quik-summary dt {
+  color: var(--crm-text-secondary);
+  font-weight: 400;
+}
+
+.crm-quik-summary dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.crm-quik-code {
+  display: block;
+  margin-top: 14px;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.crm-quik-code .uk-select {
+  margin-top: 5px;
+  border: 1px solid var(--crm-input-border);
+  border-radius: var(--crm-radius-sm);
+  font-size: 13px;
+}
+
+.crm-quik-dialog #quik-note {
+  margin-top: 12px;
+  font-size: 12px;
+  color: var(--crm-primary-hover);
+}
+
+.crm-quik-dialog .crm-modal-actions {
+  flex-wrap: wrap;
+}
+
+.crm-quik-dialog .crm-button:disabled {
+  background: var(--crm-surface-muted);
+  border-color: var(--crm-border);
+  color: var(--crm-text-secondary);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+@media (max-width: 480px) {
+  .crm-page[data-page="trading"] .crm-trading-actions {
+    max-width: 100%;
+  }
+
+  .crm-page[data-page="trading-card"] .crm-terminal-actions .crm-button,
+  .crm-quik-dialog .crm-modal-actions .crm-button {
+    flex: 1 1 100%;
+  }
+
+  .crm-quik-dialog {
+    padding: 16px;
+  }
+
+  .crm-quik-summary {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
 }
 
 /* 15. Mobile rules for registry */
