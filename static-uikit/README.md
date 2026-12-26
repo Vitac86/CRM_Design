@@ -66,10 +66,19 @@ Page-specific scripts (active only when the matching HTML file explicitly links 
 - `subject-edit-individual.html` → `assets/js/pages/subject-edit.js` + `assets/js/pages/subject-edit-individual.js` (the latter renders only the `?blocks=` sections and the selected-block summary chips for individuals)
 - `subject-edit-select.html` → `assets/js/pages/subject-edit-select.js` (shared selection page; renders the individual or company block grid based on `?type=`/subject prefix)
 - `subject-register.html` → `assets/js/pages/subject-register.js`
-- `trading.html` → `assets/js/pages/trading-quik.js` (all profiles, independent of list filters and pagination)
-- `trading-card.html` → `assets/js/pages/trading-card.js` + `assets/js/pages/trading-quik.js` (manual actions for one UID)
+- `trading.html` → `assets/js/pages/trading-rights-model.js`, `trading-rights-view.js`, then `trading-quik.js`
+- `trading-card.html` → `assets/js/pages/trading-card.js`. Terminal links open the corresponding UID in the trading workspace.
 
-QUIK controls are static demos. Registry changes use `data-demo-quik-change` fixtures, never a count of visible rows or a count of UIDs. Manual comparison is read-only. Adding an extra contract code and reissuing a password require separate confirmation and are never part of the bulk action. No credentials are generated, no data is sent, and demo state resets on reload.
+### Trading · QUIK
+
+Open `pages/trading.html` for profiles, `pages/trading.html#quik` for access review or `pages/trading.html#journal` for the session history. The three views share one in-memory model until the page is reloaded. The demo date is 26 December 2026. Roles 57–60, example UIDs and renewal rules are fixtures. There are no QUIK requests, password generation, 2FA changes or persistent writes.
+
+- `crm-static.js` owns the existing registry search, filters, pagination and visible-row CSV. The QUIK adapter reads all profile rows once by `data-entity`, `data-id` and `data-sort-key`. Its own CSV includes the filtered UID list. Bulk preview always covers the whole model, regardless of either filter.
+- `trading-rights-model.js` creates the demo terminals and shared contract references. It calculates the changes and checks that each confirmed plan is current. A backend integration must supply authoritative UID/contract links, rights and authorization checks instead of deriving them from these fixtures.
+- `trading-rights-view.js` renders the queue, UID card, comparison and journal. `trading-quik.js` handles page state, links and confirmations with `data-quik-action` controls. The terminal links ending in `/add` or `/password` open a dialog only.
+- For a multi-UID example, open `pages/trading.html#quik/QD-1011`, select «Договоры», then «Изменить в CRM» and «Доверенность отозвана». Before applying, verify that QD-1011 and WQ-1011 would be blocked and QM-1011 would keep ADD-1011. Use «Сбросить демо» to restore the original data.
+
+Run `node static-uikit/tools/test-trading-rights.mjs` from the repository root to exercise the model against the registry. Edit `assets/css/pages/trading.css` and regenerate the shared bundle with `npm run static:uikit:bundle`.
 
 ## Page-specific CSS
 `crm-static.css` already bundles most page CSS via `@import`. The files below are **not** included in `crm-static.css` and are loaded only when their matching page explicitly links them:

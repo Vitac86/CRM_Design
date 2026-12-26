@@ -1851,7 +1851,7 @@
       meta: 'Торговый профиль · BR-2026/00412 · Распорядитель Иванов И.И.',
       status: 'Активен',
       statusClass: 'success',
-      href: 'trading-card.html',
+      href: 'trading.html#quik/5012',
       search: 'INV-1012 АО Глобал Ресурс Траст Иванов И.И. торговый профиль WebQUIK trading inv ao'
     },
     {

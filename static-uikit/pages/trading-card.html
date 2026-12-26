@@ -285,7 +285,7 @@
                       + Выдать терминал
                     </button>
                   </div>
-                  <p class="crm-quik-hint">Ручные действия применяются только к выбранному UID. Обновление прав их не запускает.</p>
+                  <p class="crm-quik-hint">Откройте доступы QUIK для нужного UID. Ручные действия требуют отдельного подтверждения.</p>
                   <div class="crm-terminals-list">
 
                     <!-- QUIK Desktop -->
@@ -313,9 +313,9 @@
                         </div>
                       </dl>
                       <div class="crm-terminal-actions" role="group" aria-label="Ручные действия для UID QD-1011">
-                        <button type="button" class="uk-button uk-button-default crm-button" data-action="compare-quik-rights" aria-haspopup="dialog" aria-controls="quik-dialog">Сверить права</button>
-                        <button type="button" class="uk-button uk-button-default crm-button" data-action="add-quik-code" aria-haspopup="dialog" aria-controls="quik-dialog">Добавить код договора</button>
-                        <button type="button" class="uk-button uk-button-default crm-button" data-action="reset-terminal-password" aria-haspopup="dialog" aria-controls="quik-dialog">Перевыдать пароль</button>
+                        <a class="uk-button uk-button-default crm-button" data-action="compare-quik-rights" href="trading.html#quik/QD-1011">Сверить права</a>
+                        <a class="uk-button uk-button-default crm-button" data-action="add-quik-code" href="trading.html#quik/QD-1011/add">Добавить код договора</a>
+                        <a class="uk-button uk-button-default crm-button" data-action="reset-terminal-password" href="trading.html#quik/QD-1011/password">Перевыдать пароль</a>
                       </div>
                     </div>
 
@@ -344,9 +344,9 @@
                         </div>
                       </dl>
                       <div class="crm-terminal-actions" role="group" aria-label="Ручные действия для UID QM-1011">
-                        <button type="button" class="uk-button uk-button-default crm-button" data-action="compare-quik-rights" aria-haspopup="dialog" aria-controls="quik-dialog">Сверить права</button>
-                        <button type="button" class="uk-button uk-button-default crm-button" data-action="add-quik-code" aria-haspopup="dialog" aria-controls="quik-dialog">Добавить код договора</button>
-                        <button type="button" class="uk-button uk-button-default crm-button" data-action="reset-terminal-password" aria-haspopup="dialog" aria-controls="quik-dialog">Перевыдать пароль</button>
+                        <a class="uk-button uk-button-default crm-button" data-action="compare-quik-rights" href="trading.html#quik/QM-1011">Сверить права</a>
+                        <a class="uk-button uk-button-default crm-button" data-action="add-quik-code" href="trading.html#quik/QM-1011/add">Добавить код договора</a>
+                        <a class="uk-button uk-button-default crm-button" data-action="reset-terminal-password" href="trading.html#quik/QM-1011/password">Перевыдать пароль</a>
                       </div>
                     </div>
 
@@ -371,9 +371,9 @@
                         </div>
                       </dl>
                       <div class="crm-terminal-actions" role="group" aria-label="Ручные действия для UID WQ-1011">
-                        <button type="button" class="uk-button uk-button-default crm-button" data-action="compare-quik-rights" aria-haspopup="dialog" aria-controls="quik-dialog">Сверить права</button>
-                        <button type="button" class="uk-button uk-button-default crm-button" data-action="add-quik-code" aria-haspopup="dialog" aria-controls="quik-dialog">Добавить код договора</button>
-                        <button type="button" class="uk-button uk-button-default crm-button" data-action="reset-terminal-password" aria-haspopup="dialog" aria-controls="quik-dialog">Перевыдать пароль</button>
+                        <a class="uk-button uk-button-default crm-button" data-action="compare-quik-rights" href="trading.html#quik/WQ-1011">Сверить права</a>
+                        <a class="uk-button uk-button-default crm-button" data-action="add-quik-code" href="trading.html#quik/WQ-1011/add">Добавить код договора</a>
+                        <a class="uk-button uk-button-default crm-button" data-action="reset-terminal-password" href="trading.html#quik/WQ-1011/password">Перевыдать пароль</a>
                       </div>
                     </div>
 
@@ -391,31 +391,9 @@
     </main>
   </div>
 </div>
-<!-- Demo only. The scope is either all QUIK users or the selected UID. -->
-<dialog class="crm-modal-dialog crm-quik-dialog" id="quik-dialog" aria-labelledby="quik-title" aria-describedby="quik-scope quik-description quik-note">
-  <button class="crm-modal-close" type="button" aria-label="Закрыть" data-action="close-quik-dialog">×</button>
-  <h3 id="quik-title" tabindex="-1"></h3>
-  <p id="quik-scope"></p>
-  <dl class="crm-quik-summary"></dl>
-  <p id="quik-description"></p>
-  <label class="crm-quik-code" hidden>
-    Дополнительный договор
-    <select class="uk-select">
-      <option value="">Выберите действующий договор</option>
-      <option value="DEMO-02">DEMO-02 · Доверенность до 30.06.2027</option>
-      <option value="DEMO-03">DEMO-03 · Доверенность до 31.12.2027</option>
-    </select>
-  </label>
-  <p id="quik-note">Демо · Данные в QUIK не изменятся.</p>
-  <div class="crm-modal-actions">
-    <button type="button" class="uk-button uk-button-default crm-button" data-action="close-quik-dialog" autofocus>Отмена</button>
-    <button type="button" class="uk-button crm-button-primary crm-button" data-action="confirm-quik"></button>
-  </div>
-</dialog>
 <script src="../assets/js/uikit.min.js"></script>
 <script src="../assets/js/uikit-icons.min.js"></script>
 <script src="../assets/js/crm-static.js"></script>
 <script src="../assets/js/pages/trading-card.js"></script>
-<script src="../assets/js/pages/trading-quik.js"></script>
 </body>
 </html>

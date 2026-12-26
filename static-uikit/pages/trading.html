@@ -95,15 +95,25 @@
               <p class="crm-page-subtitle">Реестр торговых профилей с параметрами доступа, рисками и статусами договоров.</p>
             </div>
             <div class="crm-header-actions crm-registry-actions crm-trading-actions">
-              <button type="button" class="uk-button crm-button-primary crm-button" data-action="sync-all-quik-rights" aria-haspopup="dialog" aria-controls="quik-dialog">
+              <button type="button" class="uk-button crm-button-primary crm-button" data-action="sync-all-quik-rights" data-quik-action="bulk" hidden aria-haspopup="dialog" aria-controls="quik-dialog">
                 <span uk-icon="icon: refresh; ratio: 0.8" aria-hidden="true"></span>
-                Обновить права всех пользователей
+                Обновить права всех
               </button>
-              <button class="uk-button uk-button-default crm-button crm-button-secondary" type="button" data-action="export-table-csv" data-export-filename="trading.csv" data-export-scope="nearest">Экспорт</button>
+              <button class="uk-button uk-button-default crm-button crm-button-secondary" type="button" data-view-panel="profiles" data-action="export-table-csv" data-export-filename="trading.csv" data-export-scope="nearest">Экспорт</button>
+              <button type="button" class="uk-button uk-button-default crm-button crm-button-secondary" data-view-panel="quik" data-quik-action="export" hidden>Экспорт</button>
             </div>
           </div>
 
+          <nav class="crm-trading-tabs-wrap" aria-label="Разделы трейдинга" data-trading-nav hidden>
+            <ul class="crm-tabs crm-detail-tabs crm-trading-tabs">
+              <li class="uk-active"><a class="crm-tab" href="#profiles" aria-current="page">Торговые профили</a></li>
+              <li><a class="crm-tab" href="#quik">Доступы QUIK <span data-count="pending"></span></a></li>
+              <li><a class="crm-tab" href="#journal">Журнал действий</a></li>
+            </ul>
+          </nav>
+
           <form
+            data-view-panel="profiles"
             action="#"
             method="post"
             data-form="trading-filters"
@@ -227,7 +237,7 @@
             </div>
           </form>
 
-          <div class="crm-table-card crm-registry-table" data-entity="trading-table">
+          <div class="crm-table-card crm-registry-table" data-entity="trading-table" data-view-panel="profiles">
             <div class="crm-table-wrapper crm-trading-table">
               <div class="crm-table">
                 <table class="uk-table uk-table-divider uk-table-hover" data-sortable-table>
@@ -324,7 +334,7 @@
                         <span class="crm-badge success" data-status="active">Активен</span>
                       </td>
                     </tr>
-                    <tr data-entity="trading-profile" data-id="INV-1001" data-demo-quik-change="roles" data-href="trading-card.html" data-filter-qualification="no" data-filter-aml-status="no">
+                    <tr data-entity="trading-profile" data-id="INV-1001" data-href="trading-card.html" data-filter-qualification="no" data-filter-aml-status="no">
                       <td>
                         <div class="crm-row-main">
                           <a href="trading-card.html" class="crm-link">ООО «Северный Вектор Капитал»</a>
@@ -347,7 +357,7 @@
                         <span class="crm-badge success" data-status="active">Активен</span>
                       </td>
                     </tr>
-                    <tr data-entity="trading-profile" data-id="INV-1006" data-demo-quik-change="term" data-href="trading-card.html" data-filter-qualification="no" data-filter-aml-status="yes">
+                    <tr data-entity="trading-profile" data-id="INV-1006" data-href="trading-card.html" data-filter-qualification="no" data-filter-aml-status="yes">
                       <td>
                         <div class="crm-row-main">
                           <a href="trading-card.html" class="crm-link">Ковалёв Даниил Олегович</a>
@@ -421,7 +431,7 @@
                     <tr data-entity="trading-profile" data-id="INV-1030" data-href="trading-card.html" data-filter-qualification="yes" data-filter-aml-status="yes"><td><div class="crm-row-main"><a href="trading-card.html" class="crm-link">ООО «Ладога Инвест»</a></div></td><td>INV-1030</td><td><span class="crm-badge success" data-status="qualified">Квал</span></td><td><span class="crm-badge success" data-status="risk-initial">Начальный</span></td><td><a href="contract-edit.html" class="crm-link">BR-2026/00530</a></td><td>Крылов Денис Олегович</td><td>QUIK</td><td>31.12.2027</td><td><span class="crm-badge warning" data-status="expired">Истёк</span></td></tr>
                     <tr data-entity="trading-profile" data-id="INV-1031" data-href="trading-card.html" data-filter-qualification="no" data-filter-aml-status="yes"><td><div class="crm-row-main"><a href="trading-card.html" class="crm-link">АО «Сибирский Портфель»</a></div></td><td>INV-1031</td><td><span class="crm-badge muted" data-status="unqualified">Неквал</span></td><td><span class="crm-badge success" data-status="risk-standard">Стандартный</span></td><td><a href="contract-edit.html" class="crm-link">BR-2025/00331</a></td><td>Соколова Мария Владимировна</td><td>WebQUIK</td><td>22.12.2027</td><td><span class="crm-badge success" data-status="active">Активен</span></td></tr>
                     <tr data-entity="trading-profile" data-id="INV-1032" data-href="trading-card.html" data-filter-qualification="yes" data-filter-aml-status="no"><td><div class="crm-row-main"><a href="trading-card.html" class="crm-link">ООО «Волга Финанс»</a></div></td><td>INV-1032</td><td><span class="crm-badge success" data-status="qualified">Квал</span></td><td><span class="crm-badge warning" data-status="risk-elevated">Повышенный</span></td><td><a href="contract-edit.html" class="crm-link">IIS-2026/00182</a></td><td>Крылов Денис Олегович</td><td>QUIK Mobile</td><td>13.12.2027</td><td><span class="crm-badge success" data-status="active">Активен</span></td></tr>
-                    <tr data-entity="trading-profile" data-id="INV-1033" data-demo-quik-change="term" data-href="trading-card.html" data-filter-qualification="yes" data-filter-aml-status="yes"><td><div class="crm-row-main"><a href="trading-card.html" class="crm-link">ПАО «Урал Технологии»</a></div></td><td>INV-1033</td><td><span class="crm-badge success" data-status="qualified">Квал</span></td><td><span class="crm-badge danger" data-status="risk-special">Особый</span></td><td><a href="contract-edit.html" class="crm-link">BR-2026/00533</a></td><td>Соколова Мария Владимировна</td><td>QUIK / WebQUIK</td><td>04.12.2027</td><td><span class="crm-badge success" data-status="active">Активен</span></td></tr>
+                    <tr data-entity="trading-profile" data-id="INV-1033" data-href="trading-card.html" data-filter-qualification="yes" data-filter-aml-status="yes"><td><div class="crm-row-main"><a href="trading-card.html" class="crm-link">ПАО «Урал Технологии»</a></div></td><td>INV-1033</td><td><span class="crm-badge success" data-status="qualified">Квал</span></td><td><span class="crm-badge danger" data-status="risk-special">Особый</span></td><td><a href="contract-edit.html" class="crm-link">BR-2026/00533</a></td><td>Соколова Мария Владимировна</td><td>QUIK / WebQUIK</td><td>04.12.2027</td><td><span class="crm-badge success" data-status="active">Активен</span></td></tr>
                     <tr data-entity="trading-profile" data-id="INV-1034" data-href="trading-card.html" data-filter-qualification="no" data-filter-aml-status="yes"><td><div class="crm-row-main"><a href="trading-card.html" class="crm-link">ООО «Каскад Капитал»</a></div></td><td>INV-1034</td><td><span class="crm-badge muted" data-status="unqualified">Неквал</span></td><td><span class="crm-badge success" data-status="risk-initial">Начальный</span></td><td><a href="contract-edit.html" class="crm-link">BR-2025/00334</a></td><td>Крылов Денис Олегович</td><td>QUIK</td><td>25.11.2027</td><td><span class="crm-badge success" data-status="active">Активен</span></td></tr>
                     <tr data-entity="trading-profile" data-id="INV-1035" data-href="trading-card.html" data-filter-qualification="yes" data-filter-aml-status="yes"><td><div class="crm-row-main"><a href="trading-card.html" class="crm-link">АО «Арктик Ресурс»</a></div></td><td>INV-1035</td><td><span class="crm-badge success" data-status="qualified">Квал</span></td><td><span class="crm-badge success" data-status="risk-standard">Стандартный</span></td><td><a href="contract-edit.html" class="crm-link">IIS-2026/00185</a></td><td>Соколова Мария Владимировна</td><td>WebQUIK</td><td>16.11.2027</td><td><span class="crm-badge success" data-status="active">Активен</span></td></tr>
                     <tr data-entity="trading-profile" data-id="INV-1036" data-href="trading-card.html" data-filter-qualification="yes" data-filter-aml-status="no"><td><div class="crm-row-main"><a href="trading-card.html" class="crm-link">ООО «Байкал Девелопмент»</a></div></td><td>INV-1036</td><td><span class="crm-badge success" data-status="qualified">Квал</span></td><td><span class="crm-badge warning" data-status="risk-elevated">Повышенный</span></td><td><a href="contract-edit.html" class="crm-link">BR-2026/00536</a></td><td>Крылов Денис Олегович</td><td>QUIK Mobile</td><td>07.11.2027</td><td><span class="crm-badge success" data-status="active">Активен</span></td></tr>
@@ -488,7 +498,7 @@
             </div>
           </div>
 
-          <div class="crm-trading-table-footer crm-pagination" aria-label="Навигация по таблице">
+          <div class="crm-trading-table-footer crm-pagination" data-view-panel="profiles" aria-label="Навигация по таблице">
             <div class="crm-trading-footer-page-size crm-pagination-size" data-page-size-group>
               <span class="crm-trading-footer-caption crm-pagination-caption">СТРОК НА СТРАНИЦЕ</span>
               <button
@@ -537,28 +547,60 @@
             </div>
           </div>
 
+          <section class="crm-quik" data-view-panel="quik" aria-label="Доступы QUIK" hidden>
+            <div class="crm-quik-queues" role="group" aria-label="Отбор по состоянию доступа"></div>
+            <div class="crm-quik-grid">
+              <div class="crm-card crm-quik-list-panel">
+                <div class="crm-quik-search">
+                  <label class="crm-filter-search-shell" for="quik-search">
+                    <span class="crm-filter-search-icon" uk-icon="icon: search; ratio: 0.8" aria-hidden="true"></span>
+                    <input class="uk-input crm-input crm-filter-search-input" id="quik-search" type="search"
+                      aria-label="Клиент, код, UID, логин или договор" placeholder="Клиент, код, UID, логин, договор" autocomplete="off"/>
+                  </label>
+                  <div class="crm-quik-line">
+                    <strong data-quik-count aria-live="polite"></strong>
+                    <select class="uk-select crm-input" id="quik-sort" aria-label="Сортировка пользователей">
+                      <option value="priority">По приоритету</option>
+                      <option value="date">По сроку</option>
+                      <option value="abc">По имени</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="crm-quik-list" role="group" aria-label="Пользователи QUIK"></div>
+              </div>
+              <article class="crm-card crm-quik-record" tabindex="-1" aria-label="Карточка UID"></article>
+            </div>
+          </section>
+          <section class="crm-card crm-quik-journal" data-view-panel="journal" aria-label="Журнал действий" hidden></section>
+          <div class="crm-quik-line crm-quik-footer" hidden>
+            <span data-quik-demo></span>
+            <button type="button" class="crm-quik-link" data-quik-action="reset">Сбросить демо</button>
+          </div>
         </div>
       </div>
       </section>
     </main>
   </div>
 </div>
-<!-- Demo only. The scope is either all QUIK users or the selected UID. -->
-<dialog class="crm-modal-dialog crm-quik-dialog" id="quik-dialog" aria-labelledby="quik-title" aria-describedby="quik-scope quik-description quik-note">
-  <button class="crm-modal-close" type="button" aria-label="Закрыть" data-action="close-quik-dialog">×</button>
-  <h3 id="quik-title" tabindex="-1"></h3>
-  <p id="quik-scope"></p>
-  <dl class="crm-quik-summary"></dl>
-  <p id="quik-description"></p>
-  <p id="quik-note">Демо · Данные в QUIK не изменятся.</p>
+<dialog class="crm-modal-dialog crm-quik-dialog" id="quik-dialog" aria-labelledby="quik-title">
+  <button class="crm-modal-close" type="button" aria-label="Закрыть" data-quik-action="cancel">×</button>
+  <h3 id="quik-title" tabindex="-1" autofocus></h3>
+  <div class="crm-quik-body"></div>
+  <label class="crm-quik-ack" hidden>
+    <input type="checkbox" class="uk-checkbox"/>
+    <span></span>
+  </label>
   <div class="crm-modal-actions">
-    <button type="button" class="uk-button uk-button-default crm-button" data-action="close-quik-dialog" autofocus>Отмена</button>
-    <button type="button" class="uk-button crm-button-primary crm-button" data-action="confirm-quik"></button>
+    <button type="button" class="uk-button uk-button-default crm-button" data-quik-action="cancel">Отмена</button>
+    <button type="button" class="uk-button crm-button-primary crm-button" data-quik-action="confirm"></button>
   </div>
+  <small>Демо · Без подключения к QUIK</small>
 </dialog>
 <script src="../assets/js/uikit.min.js"></script>
 <script src="../assets/js/uikit-icons.min.js"></script>
 <script src="../assets/js/crm-static.js"></script>
+<script src="../assets/js/pages/trading-rights-model.js"></script>
+<script src="../assets/js/pages/trading-rights-view.js"></script>
 <script src="../assets/js/pages/trading-quik.js"></script>
 </body>
 </html>
