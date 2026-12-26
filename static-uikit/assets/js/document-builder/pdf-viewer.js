@@ -23,6 +23,8 @@
     this.viewport = null;
     this.renderTask = null;
     this.textGuides = [];
+    this.ruleGuides = [];
+    this.cells = [];
     this.textByPage = [];
     this._renderToken = 0;
     this._panning = null;
@@ -74,6 +76,11 @@
     var self = this;
     if (!this.pdfjs) return Promise.reject(new Error('PDF.js ещё не готов.'));
     this.status.textContent = 'Загрузка PDF…';
+    this._renderToken += 1;
+    this.viewport = null;
+    this.textGuides = [];
+    this.ruleGuides = [];
+    this.cells = [];
     this.bytes = bytes instanceof Uint8Array ? bytes.slice() : new Uint8Array(bytes);
     var previousPdf = this.pdf;
     var previousRender = this.renderTask;
@@ -171,6 +178,8 @@
   PdfViewer.prototype.setPage = function (index) {
     if (!this.pdf) return Promise.resolve();
     this.textGuides = [];
+    this.ruleGuides = [];
+    this.cells = [];
     this.viewport = null;
     this.pageIndex = Math.max(0, Math.min(this.pages.length - 1, Number(index)));
     this._renderPageList();
@@ -228,9 +237,12 @@
           if (error && error.name === 'RenderingCancelledException') return;
           throw error;
         }),
-        page.getTextContent()
+        page.getTextContent(),
+        ns.pdfRules(page, self.pdfjs, self.pages[self.pageIndex])
       ]).then(function (values) {
         if (token !== self._renderToken) return;
+        self.ruleGuides = values[2].guides;
+        self.cells = values[2].cells;
         self.textGuides = (values[1].items || []).filter(function (item) {
           return item.transform && item.str && item.str.trim() && item.width > 0;
         }).map(function (item) {
@@ -274,6 +286,8 @@
     this.pageIndex = 0;
     this.pages = [];
     this.textGuides = [];
+    this.ruleGuides = [];
+    this.cells = [];
   };
 
   ns.PdfViewer = PdfViewer;

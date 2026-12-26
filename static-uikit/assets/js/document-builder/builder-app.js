@@ -80,9 +80,10 @@
         return entry && entry.result ? entry.result.assignments || null : null;
       },
       onCoordinates: function (point) { self._showCoordinates(point); },
+      onRendered: function (fields) { self.renderConflicts(fields); },
       onGuides: function (guides, enabled) {
         var status = byId('dtb-placement-status');
-        var names = { edge: 'край', center: 'центр', baseline: 'строка текста' };
+        var names = { edge: 'край', center: 'центр', baseline: 'строка текста', rule: 'линия PDF' };
         var labels = guides.map(function (guide) {
           var value = self.state.mmDisplay ? guide.value * 25.4 / 72 : guide.value;
           return guide.axis.toUpperCase() + ' ' + value.toFixed(2) +
@@ -96,6 +97,7 @@
     });
     this.inspector = new ns.Inspector({
       state: this.state,
+      viewer: this.viewer,
       container: byId('dtb-inspector'),
       sourceDatalist: byId('dtb-source-options'),
       onMessage: this.message.bind(this)
@@ -256,10 +258,13 @@
     byId('dtb-fit-width').addEventListener('click', function () { self.viewer.fit('fit-width'); });
     byId('dtb-fit-page').addEventListener('click', function () { self.viewer.fit('fit-page'); });
     byId('dtb-snap').addEventListener('change', function () { self.state.snapping = this.checked; });
+    byId('dtb-rules').addEventListener('change', function () { self.state.rules = this.checked; });
     byId('dtb-mm').addEventListener('change', function () { self.state.mmDisplay = this.checked; });
     byId('dtb-outlines').addEventListener('change', function () { self.state.outlinesVisible = this.checked; self.editor.render(); });
+    byId('dtb-conflicts').addEventListener('change', function () { self.editor.render(); });
     byId('dtb-labels').addEventListener('change', function () { self.editor.svg.classList.toggle('show-labels', this.checked); });
     byId('dtb-profile').addEventListener('change', function () { self.state.profileId = this.value; self.state.payloadOverrides = {}; self.state.emit('profile'); });
+    byId('dtb-payload-all').addEventListener('change', this.renderPayload.bind(this));
     byId('dtb-payload-filter').addEventListener('input', this.renderPayload.bind(this));
     byId('dtb-field-filter').addEventListener('input', this.renderFieldList.bind(this));
 
@@ -298,6 +303,39 @@
     }
   };
 
+  TemplateBuilderApp.prototype.renderConflicts = function (fields) {
+    var counter = byId('dtb-conflict-count');
+    var enabled = byId('dtb-conflicts').checked && this.state.outlinesVisible;
+    var page = this.viewer.pages[this.state.pageIndex];
+    var conflicts = enabled && page && this.currentFit
+      ? ns.validation.fieldConflicts(fields, this.currentFit, this.state.pageIndex, page) : null;
+    var messages = [];
+    if (conflicts && conflicts.size) {
+      this.editor.svg.querySelectorAll('g.dtb-field').forEach(function (group) {
+        var id = group.getAttribute('data-field-id');
+        var issue = conflicts.get(id);
+        if (!issue) return;
+        var reasons = [];
+        if (issue.overlaps.size) {
+          group.classList.add('has-overlap');
+          reasons.push('пересечение с ' + Array.from(issue.overlaps).join(', '));
+        }
+        if (issue.overflow) {
+          group.classList.add('has-overflow');
+          reasons.push('значение выходит за границы поля или страницы');
+        }
+        var title = document.createElementNS(group.namespaceURI, 'title');
+        title.textContent = id + ' — ' + reasons.join(' · ');
+        group.insertBefore(title, group.firstChild);
+        group.setAttribute('aria-label', title.textContent);
+        messages.push(title.textContent);
+      });
+    }
+    counter.textContent = conflicts ? String(conflicts.size) : enabled && this.sourceInfo ? '…' : '';
+    counter.classList.toggle('has-conflicts', !!messages.length);
+    counter.title = messages.join('\n') || (conflicts ? 'Пересечений и переполнений на странице не найдено' : '');
+  };
+
   // Documents, test data and geometry all affect the printed output. An
   // edit also invalidates any unfinished analysis for the previous revision.
   TemplateBuilderApp.prototype._invalidateResults = function () {
@@ -306,6 +344,7 @@
     this.state.validation = null;
     this.state.batchResults = null;
     this.currentFit = null;
+    this.renderConflicts([]);
     byId('dtb-issues').textContent = '';
     byId('dtb-fit-table').textContent = '';
     byId('dtb-validation-summary').textContent = 'Проверка не запускалась';
@@ -377,11 +416,14 @@
     fields.forEach(function (field) {
       var button = document.createElement('button');
       button.type = 'button';
-      button.className = 'dtb-field-item' + (field.id === self.state.selectedFieldId ? ' is-active' : '');
+      button.className = 'dtb-field-item' + (self.state.isSelectedField(field.id) ? ' is-active' : '');
       var name = document.createElement('strong'); name.textContent = field.id;
       var source = document.createElement('span'); source.textContent = 'p.' + (field.page + 1) + ' · ' + (field.source || field.text || field.type || 'text');
       button.appendChild(name); button.appendChild(source);
-      button.addEventListener('click', function () { self.state.selectField(field.id); });
+      button.addEventListener('click', function (event) {
+        if (event.shiftKey) self.editor.toggleGroupField(field.id);
+        else self.state.selectField(field.id);
+      });
       container.appendChild(button);
     });
     byId('dtb-field-count').textContent = String((this.state.project && this.state.project.fields || []).length);
@@ -390,19 +432,45 @@
   TemplateBuilderApp.prototype.renderPayload = function () {
     if (!this.state.project) return;
     var self = this;
-    var filter = byId('dtb-payload-filter').value.toLowerCase();
+    var filter = byId('dtb-payload-filter').value.trim().toLowerCase();
+    var showAll = byId('dtb-payload-all').checked;
+    var sources = new Map(this.inspector.sources.map(function (source) { return [source.path, source]; }));
+    var used = new Set();
+    sources.forEach(function (source) {
+      if (source.local) used.add(source.path);
+    });
+    if (used.has('umi.address.registration')) used.add('field.client-registration-address');
+    if (used.has('umi.address.legal')) used.add('field.client-legal-address');
     var payload = this.getPayload();
     var rows = [];
     ['subject', 'fields', 'extraValues', 'checks'].forEach(function (namespace) {
       var prefix = namespace === 'fields' ? 'field' : namespace === 'extraValues' ? 'extra' : namespace === 'checks' ? 'check' : 'subject';
       Object.keys(payload[namespace] || {}).sort().forEach(function (key) {
+        if (payload[namespace][key] && typeof payload[namespace][key] === 'object') return;
         rows.push({ path: prefix + '.' + key, value: payload[namespace][key], namespace: prefix });
       });
+    });
+    // Only show UMI inputs this template references, including conditions.
+    // Synthetic addresses are derived by the adapter and cannot be set here.
+    this.inspector.sources.forEach(function (source) {
+      if (!source.local || !source.known || source.path.indexOf('umi.') !== 0 ||
+          source.path.indexOf('umi.address.') === 0) return;
+      rows.push({ path: source.path, namespace: 'umi',
+        value: global.CRMDocumentEngine.umiAdapter.resolve(source.path, payload) });
     });
     var container = byId('dtb-payload-editor');
     container.textContent = '';
     var lastNamespace = '';
-    rows.filter(function (row) { return !filter || row.path.toLowerCase().indexOf(filter) !== -1; }).forEach(function (entry) {
+    var matching = rows.filter(function (row) {
+      if (!filter) return showAll || used.has(row.path);
+      var source = sources.get(row.path);
+      return row.path.toLowerCase().indexOf(filter) !== -1 ||
+        (source && source.label.toLowerCase().indexOf(filter) !== -1);
+    });
+    if (!matching.length) {
+      container.textContent = filter ? 'Совпадений нет.' : 'Включите все значения или добавьте поле.';
+    }
+    matching.forEach(function (entry) {
       if (entry.namespace !== lastNamespace) {
         container.appendChild(document.createElement('hr'));
         var heading = document.createElement('strong'); heading.textContent = entry.namespace + '.*'; container.appendChild(heading);

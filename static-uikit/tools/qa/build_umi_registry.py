@@ -1,7 +1,7 @@
-"""Build the exact UMI variable registry from the supplied workbook.
+"""Build the exact UMI variable registry from a Markdown or XLSX export.
 
     python static-uikit/tools/qa/build_umi_registry.py \
-        --workbook "D:/.../Переменные UMI.xlsx"
+        --markdown "<path>/umi.md"
 
 By default the usage bookkeeping comes from the live JavaScript maps. Pass
 --maps only when intentionally rebuilding against an explicit JSON snapshot.
@@ -70,6 +70,10 @@ STRUCTURE_KEYS = {
     "Front Страны редактировать": "countriesEdit",
     "front Уровень риска": "riskLevel",
     "Front - заявка на закрытие договора": "closureRequest",
+    "Front поручения": "orders",
+    "Front входящие из моста": "bridgeIncoming",
+    "Front Договор клиента": "contracts",
+    "Front Заявление о присоединении ИИС 3": "iis3",
 }
 
 # The two structures that describe the document subject. A field present in both
@@ -177,12 +181,12 @@ ALIASES = {
     "extra.extra-brokerage-contract": {"kind": "umi", "umi": "umi.bo_num"},
     "extra.extra-brokerage-contract-date": {"kind": "umi", "umi": "umi.datesign"},
     "extra.extra-depository-contract": {"kind": "workflow", "operatorInput": True, "note":
-        "No printable depository agreement number exists in the workbook. "
+        "The IIS-3 depository number belongs to that specific application. "
         "`id_depo_dogovora_lk` is an internal LK object ID and "
         "`depozitarnyj_dogovor` is a checkbox. Required Document Wizard "
         "operator input for every document that prints the agreement."},
     "extra.extra-depository-contract-date": {"kind": "workflow", "operatorInput": True, "note":
-        "No printable depository agreement date exists in the workbook. "
+        "No general depository agreement date exists in the UMI export. "
         "Required validated Document Wizard operator input for every document "
         "that prints the agreement."},
     # Internal-accounting account numbers. The workbook has no field for them —
@@ -324,17 +328,39 @@ def _rows(path: str) -> list[list[str]]:
         return out
 
 
+def markdown_rows(path: str):
+    """Accept the exported UMI structure tables, including escaped pipes in titles."""
+    with open(path, encoding="utf-8-sig") as stream:
+        for raw in stream:
+            line = raw.strip()
+            if line.startswith("## (ID:"):
+                yield [line[3:]]
+            elif line.startswith("**Системное имя:**"):
+                yield [line.replace("**", "").rstrip("\\")]
+            elif re.match(r"^\|\s*\d+\s*\|", line):
+                cells = [s.strip().replace(r"\|", "|")
+                         for s in re.split(r"(?<!\\)\|", line.strip("|"))]
+                if len(cells) != 8:
+                    raise ValueError(f"Malformed UMI field row {cells[0]!r}")
+                yield cells
+
+
 def parse_workbook(path: str) -> list[dict]:
-    """Read the workbook into a list of structures, preserving exact names."""
+    return parse_rows(_rows(path))
+
+
+def parse_rows(rows) -> list[dict]:
+    """Preserve names exactly. Field IDs can legitimately recur in other structures."""
     structures: list[dict] = []
     current: dict | None = None
     pending_id: str | None = None
-    for row in _rows(path):
+    for row in rows:
         if not row:
             continue
         first = row[0] if row else ""
         m = re.match(r"^\(ID:\s*(\d+)\)$", first)
         if m:
+            current = None
             pending_id = m.group(1)
             continue
         m = re.match(r"^Системное имя:\s*(.+)$", first)
@@ -344,6 +370,8 @@ def parse_workbook(path: str) -> list[dict]:
                 raise SystemExit(
                     f"Unknown UMI structure {name!r} (ID {pending_id}). Add a key "
                     "to STRUCTURE_KEYS in build_umi_registry.py before rebuilding.")
+            if not pending_id or any(s["umiId"] == pending_id or s["systemName"] == name for s in structures):
+                raise ValueError(f"Missing or repeated structure ID/name: {pending_id}, {name}")
             current = {"umiId": pending_id, "systemName": name,
                        "key": STRUCTURE_KEYS[name], "fields": []}
             structures.append(current)
@@ -352,6 +380,10 @@ def parse_workbook(path: str) -> list[dict]:
                 first.startswith("GUID"):
             continue
         if current is not None and re.match(r"^\d+$", first) and len(row) > 1:
+            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", row[1]):
+                raise ValueError(f"Invalid field name: {row[1]!r}")
+            if any(f["name"] == row[1] or f["umiId"] == first for f in current["fields"]):
+                raise ValueError(f"Repeated field in {current['key']}: {row[1]!r}")
             current["fields"].append({
                 "umiId": first,
                 "name": row[1],
@@ -360,6 +392,8 @@ def parse_workbook(path: str) -> list[dict]:
                 "required": (row[4] if len(row) > 4 else "") == "да",
                 "visible": (row[5] if len(row) > 5 else "") == "да",
             })
+    if not structures or not all(s["fields"] for s in structures):
+        raise ValueError("Missing UMI structures or empty field list")
     return structures
 
 
@@ -465,20 +499,21 @@ def build(structures: list[dict], maps: dict) -> dict:
 
 def emit_js(registry: dict) -> str:
     body = json.dumps(registry, ensure_ascii=False, indent=1, sort_keys=False)
+    source = '--markdown "<path>/umi.md"' if "Markdown" in registry["generatedFrom"] else '--workbook "<path>/Переменные UMI.xlsx"'
     return f"""// Exact UMI variable registry — GENERATED, do not edit by hand.
 //
 // Rebuild with:
 //   python static-uikit/tools/qa/build_umi_registry.py \\
-//       --workbook "<path>/Переменные UMI.xlsx"
+//       {source}
 //
-// The names below are the system names from the workbook's `Имя` column. The
+// The names below are the system names from the UMI export's `Имя` column. The
 // human-readable `Название` labels are carried as `title` and are never used as
 // identifiers.
 //
 // `umi.<structureKey>.<name>` always addresses one exact field. `umi.<name>` is
 // the subject-relative form: it resolves against FrontClientCompany for a
 // company and Front Client Phys for an individual, and only exists for names
-// the workbook really defines on that structure.
+// the export defines on that structure.
 
 (function (global) {{
   'use strict';
@@ -497,14 +532,16 @@ def emit_js(registry: dict) -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--workbook", required=True)
+    source = ap.add_mutually_exclusive_group(required=True)
+    source.add_argument("--workbook")
+    source.add_argument("--markdown", help="UMI structure export in Markdown")
     ap.add_argument(
         "--maps",
         help="explicit JSON map snapshot; omitted executes the live JS maps")
     ap.add_argument("--out", default=OUT_JS)
     args = ap.parse_args()
 
-    structures = parse_workbook(args.workbook)
+    structures = parse_rows(markdown_rows(args.markdown)) if args.markdown else parse_workbook(args.workbook)
     if args.maps:
         with open(args.maps, encoding="utf-8") as fh:
             maps = json.load(fh)
@@ -513,6 +550,8 @@ def main() -> int:
         maps = dump()
 
     registry = build(structures, maps)
+    if args.markdown:
+        registry["generatedFrom"] = "Структура шаблонов UMI (Markdown)"
     with open(args.out, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(emit_js(registry))
 

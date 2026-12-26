@@ -64,7 +64,11 @@
     if (scoped && Object.prototype.hasOwnProperty.call(scoped, name)) {
       return scoped[name];
     }
-    if (Object.prototype.hasOwnProperty.call(root, name)) return root[name];
+    // Flat values belong to the active subject. A missing contract number
+    // (contracts.bo_num) must never silently pick up the subject's bo_num.
+    var active = structureForSubject(payload.subject && payload.subject.kind);
+    if ((!structureKey || structureKey === active) &&
+        Object.prototype.hasOwnProperty.call(root, name)) return root[name];
     return undefined;
   }
 
@@ -188,6 +192,7 @@
     return Object.keys(alias.umi).map(function (k) { return alias.umi[k]; });
   }
 
+  Adapter.structureForSubject = structureForSubject;
   Adapter.resolve = resolve;
   Adapter.entryFor = entryFor;
   Adapter.aliasFor = aliasFor;

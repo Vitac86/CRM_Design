@@ -132,6 +132,25 @@ resume. The arrow keys always use the precise increments above.
 - Hover or select a field to see its name, or turn on **Все подписи** to show
   every name at once.
 
+With **Линии PDF** enabled, the magnet also uses nearby horizontal and
+vertical vector rules, including thin filled table borders. The drawing
+tools highlight detected cells under the pointer. Guides respect the length
+of each segment and give priority to existing fields. Detection is cached per
+page. Image-only scans still require manual placement.
+
+Use `Shift` + click on the page or field list to select multiple unlocked
+fields on one page. Drag or nudge them together. The first selected field
+anchors edge, centre and baseline alignment. For at least three fields,
+**Интервал X** and **Интервал Y** keep the outer fields fixed and equalise
+the gaps. Each operation takes one undo step. `Esc` clears the group.
+Word-flow references cannot join a group.
+
+**Конфликты** marks estimated overlaps of visible text lines and selected
+checkboxes in orange and overflowing fields in red. Hover over a marked field
+for details. These hints cover the current profile and page. They cannot
+check printed background artwork or reflowed Word-flow content. The final
+PDF remains the reference for those cases.
+
 Changing `top` also moves the baseline by the same amount. For a field with
 explicit continuation lines, editing its coordinates updates the first
 printed region. The other regions keep their own positions. A Word-flow
@@ -147,10 +166,21 @@ actual point dimensions, including mixed portrait/landscape PDFs.
 
 ## Sources and wizard controls
 
-The inspector contains a searchable, categorized source tree and always shows
-the technical path. Supported namespaces are `subject.*`, `field.*`, `extra.*`,
+The variable picker starts with **В этом шаблоне** for referenced sources,
+conditions and wizard inputs, or **Основные данные клиента** in a blank project.
+Search these two views by title, technical path or UMI field ID across the
+catalog. Select a UMI structure to limit the search. **Другие пути** expands
+alternate spellings and exact paths for the same registry target. Each path
+keeps its own payload binding. Only an explicit selection changes a source.
+Existing protected fields expose the catalog for reference only.
+
+Select **Все поля UMI** for 329 exact fields across 18 structures. Values for
+exact UMI fields used by the project can be edited in the test payload. The
+real integration must supply those records. See the [UMI registry](../../docs/umi-variable-registry.md).
+
+Supported namespaces are `subject.*`, `field.*`, `extra.*`,
 `check.*`, and exact `umi.*`. The catalog is built from the generated UMI
-registry: exact workbook fields, registered aliases and composed adapter paths
+registry: exact exported fields, registered aliases and composed adapter paths
 are searchable, while an unknown `umi.*` path fails validation. Advanced raw
 non-UMI paths remain possible but are validated.
 
@@ -335,8 +365,14 @@ The full-template audit pins the exact set of blocks allowed to draw a row.
 
 ### Table/cell ownership
 
-The four offered questionnaire maps require physical ownership metadata. For a
-selected field, the inspector shows its owner or reviewed exemption, exact
+The four offered questionnaire maps require physical ownership metadata.
+For a new dynamic field, select a source and open **Привязка к ячейке**.
+Start from a detected cell or the field frame, enter the table ID and check
+the bounds, row ID and line count before confirming. For an element outside
+a cell, enter a reason and review the exemption. New proposals start as
+drafts. Changing the source, page, type or ID requires renewed review.
+
+For a selected field, the inspector shows its owner or reviewed exemption, exact
 field/source/page, table and row IDs, cell bounds, reviewed line count,
 growth/next-row link, affected horizontal/vertical borders, ink inset, budget
 and review state. The referenced table budget exposes its measured top, bottom,
@@ -597,6 +633,10 @@ across the 18 production maps are recorded in
 [docs/document-text-layout-audit.md](../../docs/document-text-layout-audit.md).
 
 ## Test profiles and payload editor
+
+The default list shows values used by the current template. Turn on **Все
+тестовые значения** to inspect the remaining inputs, or search by path or
+label across the profile. Filtering leaves the underlying payload unchanged.
 
 Thirteen committed synthetic profiles cover:
 

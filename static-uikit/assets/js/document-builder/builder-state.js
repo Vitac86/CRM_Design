@@ -6,6 +6,7 @@
   function BuilderState() {
     this.project = null;
     this.selectedFieldId = null;
+    this.extraFieldIds = [];
     this.selectedWordFlowBlockId = null;
     this.pageIndex = 0;
     this.tool = 'select';
@@ -38,6 +39,7 @@
   };
 
   BuilderState.prototype.emit = function (reason) {
+    if (this.extraFieldIds.length && !this.groupFields().length) this.extraFieldIds = [];
     this.listeners.slice().forEach(function (listener) { listener(reason); });
   };
 
@@ -46,6 +48,7 @@
     if (ns.identifierProtection) ns.identifierProtection.attach(next);
     this.project = next;
     this.selectedFieldId = null;
+    this.extraFieldIds = [];
     this.selectedWordFlowBlockId = null;
     this.pageIndex = 0;
     this.history = [];
@@ -98,6 +101,7 @@
       label: label,
       project: before,
       selectedFieldId: this.selectedFieldId,
+      extraFieldIds: this.extraFieldIds.slice(),
       selectedWordFlowBlockId: this.selectedWordFlowBlockId
     });
     if (this.history.length > 100) this.history.shift();
@@ -125,11 +129,13 @@
     this.future.push({
       project: this.snapshot(),
       selectedFieldId: this.selectedFieldId,
+      extraFieldIds: this.extraFieldIds.slice(),
       selectedWordFlowBlockId: this.selectedWordFlowBlockId
     });
     var entry = this.history.pop();
     this.project = entry.project;
     this.selectedFieldId = entry.selectedFieldId;
+    this.extraFieldIds = entry.extraFieldIds || [];
     this.selectedWordFlowBlockId = entry.selectedWordFlowBlockId || null;
     this.emit('undo');
     return true;
@@ -141,11 +147,13 @@
       label: 'redo',
       project: this.snapshot(),
       selectedFieldId: this.selectedFieldId,
+      extraFieldIds: this.extraFieldIds.slice(),
       selectedWordFlowBlockId: this.selectedWordFlowBlockId
     });
     var entry = this.future.pop();
     this.project = entry.project;
     this.selectedFieldId = entry.selectedFieldId;
+    this.extraFieldIds = entry.extraFieldIds || [];
     this.selectedWordFlowBlockId = entry.selectedWordFlowBlockId || null;
     this.emit('redo');
     return true;
@@ -156,7 +164,39 @@
     return this.project && (this.project.fields || []).find(function (field) { return field.id === wanted; }) || null;
   };
 
+  // The inspector keeps its single primary field. Additional selections are
+  // transient editor state, never part of the exported project or field map.
+  BuilderState.prototype.isSelectedField = function (id) {
+    return this.selectedFieldId === id || this.extraFieldIds.indexOf(id) !== -1;
+  };
+
+  BuilderState.prototype.canGroup = function (field) {
+    return field && field.page === this.pageIndex && !field.locked &&
+      field.layoutMode !== 'flow-reference';
+  };
+
+  BuilderState.prototype.groupFields = function () {
+    if (!this.extraFieldIds.length || !this.selectedFieldId) return [];
+    var fields = [this.selectedFieldId].concat(this.extraFieldIds).map(this.field, this);
+    return fields.every(this.canGroup, this) ? fields : [];
+  };
+
+  BuilderState.prototype.toggleGroupField = function (id) {
+    if (!this.canGroup(this.field(id)) ||
+        (this.selectedFieldId && !this.canGroup(this.field()))) return false;
+    if (!this.selectedFieldId) this.selectField(id);
+    else {
+      var index = this.extraFieldIds.indexOf(id);
+      if (id === this.selectedFieldId) this.selectedFieldId = this.extraFieldIds.shift() || null;
+      else if (index !== -1) this.extraFieldIds.splice(index, 1);
+      else this.extraFieldIds.push(id);
+      this.emit('selection');
+    }
+    return true;
+  };
+
   BuilderState.prototype.selectField = function (id) {
+    this.extraFieldIds = [];
     this.selectedFieldId = id || null;
     this.selectedWordFlowBlockId = null;
     var field = this.field();
@@ -168,6 +208,7 @@
     var self = this;
     var changed = this.commit('add field', function (project) { project.fields.push(ns.schema.clone(field)); });
     if (changed) {
+      this.extraFieldIds = [];
       this.selectedFieldId = field.id;
       this.selectedWordFlowBlockId = null;
       self.emit('selection');
@@ -180,13 +221,25 @@
     var changed = this.commit(label || 'update field', function (project) {
       var field = project.fields.find(function (item) { return item.id === id; });
       if (!field) return;
+      var previous = { page: field.page, source: field.source, type: field.type };
       patch = ns.schema.geometryPatch(field, patch);
       Object.keys(patch).forEach(function (key) {
         if (patch[key] === undefined) delete field[key];
         else field[key] = ns.schema.clone(patch[key]);
       });
+      if (id === field.id && previous.source === field.source && previous.page === field.page &&
+          previous.type === field.type) return;
+      ['cellOwnership', 'ownershipExemptions'].forEach(function (key) {
+        (project[key] || []).forEach(function (entry) {
+          if (entry.fieldId !== id) return;
+          entry.fieldId = field.id;
+          entry.page = field.page;
+          entry.source = field.source;
+          entry.reviewStatus = 'suggested';
+        });
+      });
     });
-    if (changed && renameSelection) this.selectedFieldId = renameSelection;
+    if (changed && renameSelection) this.selectField(renameSelection);
     return changed;
   };
 
@@ -195,6 +248,9 @@
     if (!id) return false;
     var changed = this.commit('delete field', function (project) {
       project.fields = project.fields.filter(function (field) { return field.id !== id; });
+      ['cellOwnership', 'ownershipExemptions'].forEach(function (key) {
+        if (project[key]) project[key] = project[key].filter(function (entry) { return entry.fieldId !== id; });
+      });
     });
     if (changed) {
       this.selectedFieldId = null;

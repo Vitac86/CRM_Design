@@ -9,7 +9,7 @@
 
   // All calculations use unrotated PDF points. Only the capture radius is
   // measured on screen. Build the targets once, before any preview moves.
-  function Placement(page, scale, fields, text, pageIndex, movingId) {
+  function Placement(page, scale, fields, text, pageIndex, movingId, rules) {
     this.page = page;
     this.radius = RADIUS_PX / scale;
     this.guides = [];
@@ -32,6 +32,9 @@
       span('y', box.top, box.height);
       add('y', 'baseline', box.baseline);
     });
+    (rules || []).forEach(function (line) {
+      targets[line.axis].push({ kind: 'edge', value: line.value, rule: line });
+    });
     (text || []).forEach(function (item) {
       if (!String(item.text || '').trim() || !(item.width > 0)) return;
       add('x', 'edge', item.left, item);
@@ -46,19 +49,27 @@
     var best = null;
     var radius = this.radius;
     this.targets[axis].forEach(function (target) {
-      var pdf = target.pdf;
+      var pdf = target.pdf, rule = target.rule;
+      if (rule && (rule.to < from - radius || rule.from > to + radius)) return;
       if (pdf && (axis === 'x'
-        ? pdf.baselineTop < from - 32 || pdf.baselineTop > to + 32
+        ? pdf.baselineTop < from - 16 || pdf.baselineTop > to + 16
         : pdf.left + pdf.width < from - 100 || pdf.left > to + 100)) return;
       var value = anchors[target.kind];
       if (value == null) return;
       function consider(at) {
         var delta = target.value - at;
         if (Math.abs(delta) > radius || delta < min - 1e-6 || delta > max + 1e-6) return;
-        var score = Math.abs(delta) + (pdf ? radius : 0);
+        // Keep page and field targets ahead of inferred PDF geometry.
+        // Prefer the nearer border or text run inside the second tier.
+        var score = Math.abs(delta) + (pdf || rule ? radius + 1e-6 : 0);
         if (!best || score < best.score ||
             (score === best.score && target.kind === 'baseline')) {
           best = { axis: axis, value: target.value, kind: target.kind, delta: delta, score: score };
+          if (rule) {
+            best.kind = 'rule';
+            best.from = rule.from;
+            best.to = rule.to;
+          }
         }
       }
       if (Array.isArray(value)) value.forEach(consider);

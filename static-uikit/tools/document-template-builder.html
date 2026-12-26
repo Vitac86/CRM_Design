@@ -94,12 +94,12 @@
       <section class="dtb-canvas-panel" aria-label="PDF canvas">
         <div class="dtb-canvas-toolbar">
           <div class="dtb-tool-group" role="toolbar" aria-label="Инструменты">
-            <button class="dtb-tool is-active" data-tool="select" type="button">Выбор</button>
+            <button class="dtb-tool is-active" data-tool="select" type="button" title="Shift + щелчок добавляет поле в группу">Выбор</button>
             <button class="dtb-tool" data-tool="pan" type="button">Панорама</button>
             <button class="dtb-tool" data-tool="text" type="button">Текст</button>
-            <button class="dtb-tool" data-tool="multiline" type="button">Multiline</button>
-            <button class="dtb-tool" data-tool="check" type="button">Checkbox</button>
-            <button class="dtb-tool" data-tool="static" type="button">Static overlay</button>
+            <button class="dtb-tool" data-tool="multiline" type="button">Многострочное</button>
+            <button class="dtb-tool" data-tool="check" type="button">Флажок</button>
+            <button class="dtb-tool" data-tool="static" type="button">Надпись</button>
           </div>
           <div class="dtb-tool-group">
             <button class="dtb-tool" type="button" id="dtb-prev-page" aria-label="Предыдущая страница">←</button>
@@ -111,13 +111,17 @@
             <button class="dtb-tool" type="button" id="dtb-fit-width">По ширине</button>
             <button class="dtb-tool" type="button" id="dtb-fit-page">Страница</button>
           </div>
-          <div class="dtb-tool-group">
+          <div class="dtb-tool-group dtb-options">
             <label title="Привязка к краям, центрам и строкам текста"><input id="dtb-snap" type="checkbox" checked/> Магнит</label>
             <span class="dtb-snap-hint"><kbd>Alt</kbd> без привязки</span>
+            <label title="Привязка к линиям и границам ячеек PDF"><input id="dtb-rules" type="checkbox" checked/> Линии PDF</label>
             <label><input id="dtb-mm" type="checkbox"/> мм</label>
             <label><input id="dtb-outlines" type="checkbox" checked/> Рамки</label>
             <label title="Показывать названия всех полей"><input id="dtb-labels" type="checkbox"/> Все подписи</label>
+            <label title="Подсветить пересечения и выход за границы"><input id="dtb-conflicts" type="checkbox" checked/> Конфликты <span id="dtb-conflict-count"></span></label>
+            <span class="dtb-snap-hint"><kbd>Shift</kbd> + щелчок для группы</span>
           </div>
+          <div id="dtb-group-tools" class="dtb-tool-group" role="group" aria-label="Выравнивание полей" hidden></div>
         </div>
         <div class="dtb-canvas-status">
           <span id="dtb-pdf-status">PDF не открыт</span>
@@ -141,14 +145,17 @@
     <section class="dtb-bottom-panel" id="dtb-bottom-panel">
       <div class="dtb-bottom-toolbar">
         <label>Test profile <select class="dtb-control" id="dtb-profile"></select></label>
-        <input class="dtb-control" id="dtb-payload-filter" type="search" placeholder="Поиск payload path"/>
+        <input class="dtb-control" id="dtb-payload-filter" type="search" placeholder="Поиск тестовых данных" aria-label="Поиск по всем тестовым данным"/>
         <button class="dtb-button" type="button" id="dtb-run-all">Запустить все тестовые профили</button>
         <button class="dtb-button" type="button" id="dtb-import-fixtures">Импорт fixtures</button>
         <button class="dtb-button" type="button" id="dtb-toggle-preview">Final PDF</button>
         <span id="dtb-validation-summary">Проверка не запускалась</span>
       </div>
       <div class="dtb-bottom-content">
-        <div class="dtb-payload-editor" id="dtb-payload-editor"></div>
+        <div class="dtb-payload-editor">
+          <label class="dtb-payload-scope"><input type="checkbox" id="dtb-payload-all"/> Все тестовые значения</label>
+          <div id="dtb-payload-editor"></div>
+        </div>
         <div class="dtb-validation-results">
           <div id="dtb-issues" class="dtb-issues"></div>
           <div id="dtb-fit-table" class="dtb-fit-table"></div>
@@ -219,8 +226,10 @@
   <script src="../assets/js/document-builder/test-fixtures.js"></script>
   <script src="../assets/js/document-builder/project-import-export.js"></script>
   <script src="../assets/js/document-builder/builder-validation.js"></script>
+  <script src="../assets/js/document-builder/pdf-rules.js"></script>
   <script src="../assets/js/document-builder/pdf-viewer.js"></script>
   <script src="../assets/js/document-builder/field-placement.js"></script>
+  <script src="../assets/js/document-builder/field-groups.js"></script>
   <script src="../assets/js/document-builder/field-overlay-editor.js"></script>
   <script src="../assets/js/document-builder/property-inspector.js"></script>
   <script src="../assets/js/document-builder/word-flow-editor.js"></script>

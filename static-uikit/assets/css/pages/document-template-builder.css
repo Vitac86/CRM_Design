@@ -90,6 +90,7 @@ textarea.dtb-control { resize: vertical; }
 .dtb-resize-handle { cursor: nwse-resize; }
 .dtb-baseline-handle { cursor: ns-resize; fill: #fff1f3; stroke: #e1324f; }
 .dtb-field-box.is-drawing { fill: rgba(30,92,168,.15); stroke-dasharray: 4 3; }
+.dtb-cell-hint { fill: #0978cf0f; stroke: #0978cfa6; stroke-width: 1; stroke-dasharray: 3 2; }
 .dtb-snap-guide { stroke: #d2158e; stroke-width: 1.2; stroke-dasharray: 5 3; vector-effect: non-scaling-stroke; pointer-events: none; }
 .dtb-snap-guide[data-anchor="baseline"] { stroke-dasharray: 2 2; }
 .dtb-inspector { padding: 10px; }
@@ -147,6 +148,7 @@ textarea.dtb-control { resize: vertical; }
 .dtb-bottom-content { display: grid; grid-template-columns: 310px minmax(0, 1fr) 190px; height: 205px; min-height: 0; }
 .dtb-payload-editor, .dtb-validation-results, .dtb-export-panel { overflow: auto; padding: 8px 10px; }
 .dtb-payload-editor, .dtb-validation-results { border-right: 1px solid var(--dtb-border); }
+.dtb-payload-scope { display: flex; align-items: center; gap: 5px; font-size: 11px; color: #384d6d; }
 .dtb-payload-row { display: grid; grid-template-columns: 115px 1fr; align-items: center; gap: 6px; margin: 3px 0; }
 .dtb-payload-row code { overflow: hidden; color: #526176; font-size: 9px; text-overflow: ellipsis; }
 .dtb-payload-row input { padding: 4px 5px; }
@@ -179,3 +181,31 @@ textarea.dtb-control { resize: vertical; }
   .dtb-bottom-content { grid-template-columns: 250px minmax(0, 1fr) 160px; height: 183px; }
   .dtb-button, .dtb-tool { padding: 4px 6px; font-size: 10px; }
 }
+
+/* Template editing aids. */
+.dtb-canvas-toolbar .dtb-tool-group { flex-wrap: wrap; }
+.dtb-options { row-gap: 6px; }
+#dtb-group-tools[hidden] { display: none; }
+#dtb-group-tools { width: 100%; border-top: 1px solid var(--dtb-border); padding-top: 5px; }
+.dtb-group-count { color: #174d8f; font-size: 11px; font-weight: 600; }
+.dtb-field.is-anchor .dtb-field-box { stroke: #073776; stroke-width: 2.5; }
+.dtb-field.has-overlap .dtb-field-box { stroke: #b85b00; fill: rgba(245, 158, 11, .18); }
+.dtb-field.has-overflow .dtb-field-box { stroke: #c92031; fill: rgba(224, 32, 52, .16); }
+#dtb-conflict-count.has-conflicts { color: #902414; background: #ffefe7; border-radius: 6px; padding: 0 4px; font-weight: 600; }
+
+/* Variable picker. Only explicit path choices can change a field binding. */
+.dtb-source-browser { font-size: 11px; margin: 8px 0; min-width: 0; }
+.dtb-source-browser > .dtb-control { margin-bottom: 5px; }
+.dtb-source-summary { color: var(--dtb-muted); font-size: 10px; padding-bottom: 4px; }
+.dtb-source-results { max-height: 208px; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--dtb-border); border-radius: 5px; }
+.dtb-source-browser.is-browsing .dtb-source-results { max-height: max(208px, calc(100vh - 495px)); }
+.dtb-source-results .dtb-help { padding: 6px; }
+.dtb-variable + .dtb-variable { border-top: 1px solid #e3eaf3; }
+.dtb-source-choice { display: grid; width: 100%; gap: 2px; padding: 6px 8px; border: 0; text-align: left; background: white; color: #1b334e; font: inherit; overflow-wrap: anywhere; }
+.dtb-source-choice span { font-weight: 600; }
+.dtb-source-choice code, .dtb-source-choice small { font-size: 10px; color: #526176; }
+button.dtb-source-choice { cursor: pointer; }
+button.dtb-source-choice:hover, .dtb-source-choice.is-current { background: #eaf3ff; }
+.dtb-source-fold summary, .dtb-source-variants summary { font-size: 11px; color: var(--dtb-blue); cursor: pointer; padding: 4px 7px; }
+.dtb-source-variants { border-left: 2px solid #d0e1f8; margin: 0 0 3px 8px; }
+.dtb-source-variants summary { font-size: 10px; }

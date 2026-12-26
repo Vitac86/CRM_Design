@@ -2,8 +2,9 @@
 
 ## What this is
 
-One tracked registry of the **exact** UMI variable names, generated from the
-authoritative workbook `Переменные UMI.xlsx`.
+The current registry uses the **Структура шаблонов UMI** Markdown export.
+All 259 fields from the earlier `Переменные UMI.xlsx` registry remain available
+under their original paths. The newer export adds 70 fields.
 
 | | |
 |---|---|
@@ -12,30 +13,30 @@ authoritative workbook `Переменные UMI.xlsx`.
 | Generator | [static-uikit/tools/qa/build_umi_registry.py](../static-uikit/tools/qa/build_umi_registry.py) |
 | Gate | [static-uikit/tools/qa/check_umi_registry.py](../static-uikit/tools/qa/check_umi_registry.py) |
 
-Contents: **14 UMI structures, 259 exact fields, 89 registered aliases.**
+The registry covers **18 UMI structures, 329 exact fields and 92 registered aliases**.
 
 The registry is a JavaScript module carrying one JSON literal between
 `/* UMI-REGISTRY-JSON-BEGIN */` and `/* UMI-REGISTRY-JSON-END */`, so the
 browser engine loads it with a plain `<script>` tag and the Python QA reads the
 same bytes without starting a browser.
 
-Rebuild it after the workbook changes:
+To rebuild from a fresh export, run the generator with the live maps available.
 
 ```
-python static-uikit/tools/qa/dump_field_maps.py --out static-uikit/tools/qa/maps.json
 python static-uikit/tools/qa/build_umi_registry.py \
-    --workbook "<path>/Переменные UMI.xlsx"
+    --markdown "<path>/umi.md"
+python static-uikit/tools/qa/check_umi_registry.py
 ```
 
-The workbook is read-only input. It is never edited and never committed — only
-the generated registry is tracked, so the exact names survive in the repository
-without copying a client-data-bearing spreadsheet into it.
+Use `--workbook` for an equivalent spreadsheet export. Each source is a
+complete snapshot. Using an older workbook alone would lose the newer fields.
+Keep source exports outside Git and commit only the generated registry.
 
 ## Naming rule
 
-Identifiers come from the workbook's `Имя` column. The `Название` column is a
-human-readable label; it is carried as `title` for reviewers and is **never**
-used as an identifier.
+A field is identified by its structure key and exact `Имя`. The `Название`
+column supplies a display title. Similar titles, e.g. IDs 739 and 770 for
+IIS-3, may have different meanings. An ID may recur in other structures.
 
 Two source forms address a UMI field:
 
@@ -44,7 +45,7 @@ Two source forms address a UMI field:
 | `umi.<structureKey>.<name>` | one exact field, e.g. `umi.requisites.bank_name` |
 | `umi.<name>` | subject-relative — resolves against `FrontClientCompany` for a company and `Front Client Phys` for an individual, e.g. `umi.bo_num`, `umi.datesign`, `umi.origname` |
 
-The subject-relative form exists only for names the workbook really defines on
+The subject-relative form exists only for names the export defines on
 that structure. `umi.origname` resolves for a company and is absent for an
 individual, because `origname` exists only on `FrontClientCompany`.
 
@@ -52,20 +53,24 @@ individual, because `origname` exists only on `FrontClientCompany`.
 
 | UMI ID | Системное имя | key | fields |
 |---|---|---|---|
-| 105 | FrontClientCompany | `company` | 65 |
-| 109 | Front Client Phys | `phys` | 55 |
+| 105 | FrontClientCompany | `company` | 66 |
+| 109 | Front Client Phys | `phys` | 56 |
 | 118 | Front Заявление о присоединении | `accession` | 33 |
 | 120 | Front Тарифы в ЛК | `tariffs` | 2 |
 | 122 | Текущий Номер Клиента Глобально | `clientNumberGlobal` | 1 |
 | 128 | Front представители | `representative` | 9 |
 | 133 | Front Отправленные файлы | `sentFiles` | 8 |
 | 135 | Front Пользовательские действия | `userActions` | 5 |
-| 136 | Front Реквизиты | `requisites` | 28 |
+| 136 | Front Реквизиты | `requisites` | 29 |
 | 139 | Front Страны | `countries` | 9 |
 | 141 | Front Страны редактировать | `countriesEdit` | 14 |
 | 144 | Front логирование изменения клиента | `clientChangeLog` | 6 |
 | 145 | front Уровень риска | `riskLevel` | 4 |
 | 160 | Front - заявка на закрытие договора | `closureRequest` | 20 |
+| 174 | Front поручения | `orders` | 8 |
+| 175 | Front входящие из моста | `bridgeIncoming` | 11 |
+| 179 | Front Договор клиента | `contracts` | 19 |
+| 180 | Front Заявление о присоединении ИИС 3 | `iis3` | 29 |
 
 ## Compatibility
 
@@ -76,8 +81,12 @@ renamed in the same commit that changed layout.
 
 A payload may also carry UMI values directly under `payload.umi`, keyed by
 structure (`payload.umi.company.origname`) or flat for the subject structure
-(`payload.umi.origname`). An integration can start sending exact names without
-the maps changing again.
+(`payload.umi.origname`). Flat values only supply the active subject.
+Explicit paths for other structures require their own object. For example,
+`umi.contracts.bo_num` uses `payload.umi.contracts.bo_num`. If it is absent,
+the adapter leaves it missing even if the client has a brokerage number.
+Registry entries describe available paths. The integration still needs to
+supply the selected record for each structure.
 
 ### Alias kinds
 
@@ -139,7 +148,9 @@ Two exact workflow sources deliberately do **not** pretend to be UMI fields:
 * `extra.extra-depository-contract`
 * `extra.extra-depository-contract-date`
 
-**No printable depository agreement number or date exists in the workbook.**
+The IIS-3 application includes `umi.iis3.nomer_depozitarnogo_dogovora_iis3`
+(ID 760). That number belongs specifically to IIS-3. The export supplies no
+general depository agreement pair for the three documents below.
 
 | candidate | what it actually is | verdict |
 |---|---|---|
