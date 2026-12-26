@@ -9154,14 +9154,14 @@ body[data-page="trading-card"] {
 
 /* 12. Trading tabs and tab panels */
 
-.crm-page[data-page="trading-card"] .crm-trading-tabs-wrap {
+.crm-page:is([data-page="trading-card"], [data-page="trading"]) .crm-trading-tabs-wrap {
   border: 1px solid var(--crm-umi-border);
   border-radius: 10px;
   background: #fff;
   overflow-x: auto;
 }
 
-.crm-page[data-page="trading-card"] .crm-trading-tabs {
+.crm-page:is([data-page="trading-card"], [data-page="trading"]) .crm-trading-tabs {
   display: flex;
   min-width: max-content;
   margin: 0;
@@ -9170,16 +9170,16 @@ body[data-page="trading-card"] {
   border: 0;
 }
 
-.crm-page[data-page="trading-card"] .crm-trading-tabs::before,
-.crm-page[data-page="trading-card"] .crm-trading-tabs > *::before {
+.crm-page:is([data-page="trading-card"], [data-page="trading"]) .crm-trading-tabs::before,
+.crm-page:is([data-page="trading-card"], [data-page="trading"]) .crm-trading-tabs > *::before {
   display: none;
 }
 
-.crm-page[data-page="trading-card"] .crm-trading-tabs > * {
+.crm-page:is([data-page="trading-card"], [data-page="trading"]) .crm-trading-tabs > * {
   padding-left: 0;
 }
 
-.crm-page[data-page="trading-card"] .crm-trading-tabs > li > a {
+.crm-page:is([data-page="trading-card"], [data-page="trading"]) .crm-trading-tabs > li > a {
   min-height: 32px;
   padding: 6px 11px;
   border-radius: 7px;
@@ -9191,12 +9191,12 @@ body[data-page="trading-card"] {
   text-decoration: none;
 }
 
-.crm-page[data-page="trading-card"] .crm-trading-tabs > li > a:hover {
+.crm-page:is([data-page="trading-card"], [data-page="trading"]) .crm-trading-tabs > li > a:hover {
   color: var(--crm-umi-text);
   background: color-mix(in srgb, var(--crm-primary-soft) 40%, transparent);
 }
 
-.crm-page[data-page="trading-card"] .crm-trading-tabs > .uk-active > a {
+.crm-page:is([data-page="trading-card"], [data-page="trading"]) .crm-trading-tabs > .uk-active > a {
   background: var(--crm-umi-primary);
   border-color: var(--crm-umi-primary);
   color: var(--crm-umi-surface);
@@ -9383,7 +9383,16 @@ body[data-page="trading-card"] {
 .crm-page[data-page="trading-card"] .crm-terminal-actions {
   margin-top: 12px;
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
+}
+
+.crm-page[data-page="trading-card"] .crm-terminal-actions .crm-button {
+  min-height: 30px;
+  padding: 0 11px;
+  line-height: 28px;
+  border-radius: 7px;
+  font-size: 12px;
 }
 
 .crm-trading-toast {
@@ -9407,6 +9416,598 @@ body[data-page="trading-card"] {
 .crm-trading-toast.is-visible {
   opacity: 1;
   transform: translateY(0);
+}
+
+/* QUIK previews, shared by the registry and the selected terminal. */
+.crm-page[data-page="trading"] .crm-trading-actions [data-action="sync-all-quik-rights"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  line-height: 1.35;
+  padding-block: 8px;
+  white-space: normal;
+}
+
+.crm-quik-hint {
+  margin: 0 0 12px;
+  color: var(--crm-text-secondary);
+  font-size: 13px;
+}
+
+.crm-quik-dialog {
+  box-sizing: border-box;
+  width: min(462px, calc(100% - 28px));
+  max-height: calc(100% - 32px);
+  margin: auto;
+  padding: 22px;
+  border: var(--crm-layer-card-border);
+  border-radius: var(--crm-radius-lg);
+  color: var(--crm-text);
+  background: var(--crm-surface);
+  box-shadow: var(--crm-shadow-md);
+  line-height: 1.5;
+}
+
+.crm-quik-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.42);
+}
+
+/* QUIK workspace. The registry and terminal card share the same tab and button styles. */
+.crm-trading-shell [data-view-panel][hidden],
+.crm-trading-shell [data-quik-action][hidden],
+.crm-trading-shell [data-trading-nav][hidden],
+.crm-trading-shell .crm-quik-footer[hidden],
+.crm-quik-dialog [hidden] {
+  display: none !important;
+}
+
+.crm-trading-shell .crm-trading-tabs {
+  list-style: none;
+}
+
+.crm-trading-shell .crm-trading-tabs a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  white-space: nowrap;
+}
+
+.crm-quik,
+.crm-quik-section,
+.crm-quik-record,
+.crm-quik-body,
+.crm-quik-contract,
+.crm-quik-search {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.crm-quik,
+.crm-quik-journal,
+.crm-quik-dialog {
+  color: var(--crm-text-secondary);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.crm-quik h2,
+.crm-quik h3 {
+  color: var(--crm-text);
+  margin: 0;
+  font-weight: 600;
+  line-height: 1.25;
+  font-size: 16px;
+}
+
+.crm-quik h2 {
+  font-size: 20px;
+}
+
+.crm-quik strong,
+.crm-quik-dialog strong {
+  font-weight: 600;
+  color: var(--crm-umi-text);
+}
+
+.crm-quik-muted,
+.crm-quik-footer,
+.crm-quik-dialog small {
+  color: var(--crm-umi-text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.crm-quik-muted {
+  display: block;
+  opacity: .9;
+}
+
+.crm-quik-line,
+.crm-quik-queues,
+.crm-quik-buttons,
+.crm-quik-tabs,
+.crm-quik-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.crm-quik-line,
+.crm-quik-entry {
+  justify-content: space-between;
+}
+
+.crm-quik-filter,
+.crm-quik-item,
+.crm-quik-link,
+.crm-quik-tabs .crm-tab {
+  font: inherit;
+  color: var(--crm-text-secondary);
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+}
+
+.crm-quik-filter {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  padding: 7px 11px;
+  background: var(--crm-surface);
+  border: 1px solid var(--crm-border);
+  border-radius: var(--crm-radius-sm);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.crm-quik-filter span {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--crm-primary-hover);
+}
+
+.crm-quik-filter:hover,
+.crm-quik-filter[aria-pressed="true"],
+.crm-quik-tabs .crm-tab[aria-pressed="true"] {
+  border-color: var(--crm-primary);
+  background: var(--crm-primary-soft);
+  color: var(--crm-primary-hover);
+}
+
+.crm-quik-link {
+  color: var(--crm-primary-hover);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.crm-quik-link:hover {
+  text-decoration: underline;
+}
+
+.crm-quik-grid {
+  display: grid;
+  grid-template-columns: minmax(282px, 32%) minmax(0, 1fr);
+  gap: var(--crm-layer-gap-sm);
+  align-items: start;
+}
+
+.crm-quik-list-panel,
+.crm-quik-record,
+.crm-quik-journal {
+  min-width: 0;
+  border-radius: 10px;
+  border-color: var(--crm-umi-border);
+  box-shadow: none;
+}
+
+.crm-quik-list-panel {
+  overflow: hidden;
+}
+
+.crm-quik-search {
+  padding: 12px;
+  gap: 10px;
+  border-bottom: var(--crm-layer-card-border);
+}
+
+.crm-quik-search .crm-filter-search-shell {
+  position: relative;
+  width: 100%;
+  display: block;
+}
+
+.crm-quik-search .crm-filter-search-icon {
+  position: absolute;
+  top: 50%;
+  left: 10px;
+  transform: translateY(-50%);
+  color: var(--crm-muted);
+}
+
+.crm-quik-search .uk-input {
+  height: 36px;
+  padding-left: 32px;
+  font-size: 13px;
+}
+
+.crm-quik .uk-select,
+.crm-quik-dialog .crm-input {
+  border: 1px solid var(--crm-input-border);
+  border-radius: var(--crm-radius-sm);
+  color: var(--crm-text);
+  font-size: 13px;
+  min-width: 0;
+}
+
+.crm-quik .uk-select:not([multiple]):not([size]) {
+  height: 32px;
+  min-height: 32px;
+  font-size: 12px;
+  padding-left: 8px;
+}
+
+.crm-quik .uk-select:not([multiple]):not([size]),
+.crm-quik-dialog .uk-select:not([multiple]):not([size]) {
+  background-position: calc(100% - 15px) 50%, calc(100% - 9px) 50%;
+}
+
+.crm-quik-search .uk-select {
+  width: 144px;
+}
+
+.crm-quik-list {
+  position: relative;
+  overflow-y: auto;
+  max-height: clamp(390px, calc(100vh - 418px), 780px);
+  scrollbar-width: thin;
+  scrollbar-color: var(--crm-input-border) transparent;
+}
+
+.crm-quik-item {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  line-height: 1.4;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--crm-border);
+}
+
+.crm-quik-item:last-child {
+  border-bottom: 0;
+}
+
+.crm-quik-item:hover,
+.crm-quik-tabs .crm-tab:hover {
+  background: var(--crm-surface-muted);
+}
+
+.crm-quik-item[aria-current="true"] {
+  background: var(--crm-primary-soft);
+  box-shadow: inset 3px 0 var(--crm-primary);
+}
+
+.crm-quik-item:focus-visible {
+  outline: 2px solid var(--crm-primary);
+  outline-offset: -3px;
+}
+
+.crm-quik-item .crm-quik-line {
+  margin-top: 3px;
+}
+
+.crm-quik-record,
+.crm-quik-journal,
+.crm-quik-empty {
+  padding: 16px;
+  scroll-margin-top: calc(var(--crm-topbar-h) + 12px);
+}
+
+.crm-quik-empty {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+
+.crm-quik-record:focus {
+  outline: none;
+}
+
+.crm-quik-identity {
+  display: grid;
+  gap: 4px;
+}
+
+.crm-quik-facts {
+  margin: 0;
+  padding: 12px;
+  background: var(--crm-bg);
+  border: var(--crm-layer-card-border);
+  border-radius: var(--crm-radius-sm);
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1.65fr) repeat(2, minmax(0, 1fr));
+}
+
+.crm-quik-facts dt {
+  font-size: 12px;
+  color: var(--crm-text-secondary);
+  font-weight: 500;
+}
+
+.crm-quik-facts dd {
+  margin: 3px 0 0;
+  font-weight: 600;
+  color: var(--crm-text);
+}
+
+.crm-quik-tabs {
+  padding-bottom: 10px;
+  border-bottom: var(--crm-layer-card-border);
+  gap: 4px;
+}
+
+.crm-quik-tabs .crm-tab {
+  padding: 7px 10px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.crm-quik-notice {
+  padding: 10px 12px;
+  border-radius: var(--crm-radius-sm);
+  background: var(--crm-info-bg);
+  color: var(--crm-info);
+  scroll-margin-top: calc(var(--crm-topbar-h) + 10px);
+}
+
+.crm-quik-notice.success {
+  color: var(--crm-success);
+  background: var(--crm-success-bg);
+}
+
+.crm-quik-notice.warning {
+  color: var(--crm-warning);
+  background: var(--crm-warning-bg);
+}
+
+.crm-quik-notice.danger {
+  color: var(--crm-danger);
+  background: var(--crm-danger-bg);
+}
+
+.crm-quik-table {
+  border-radius: var(--crm-radius-sm);
+  overflow: hidden;
+}
+
+.crm-quik-table .uk-table {
+  table-layout: fixed;
+}
+
+.crm-quik-table .uk-table th,
+.crm-quik-table .uk-table td {
+  padding: 10px 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-transform: none;
+  letter-spacing: normal;
+  vertical-align: top;
+}
+
+.crm-quik-table .uk-table th {
+  background: var(--trading-header-bg);
+  color: var(--crm-text-secondary);
+}
+
+.crm-quik-table .is-changed td:last-child {
+  background: var(--crm-info-bg);
+  color: var(--crm-primary-hover);
+  font-weight: 600;
+}
+
+.crm-quik summary,
+.crm-quik-dialog summary {
+  color: var(--crm-primary-hover);
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.crm-quik-manual,
+.crm-quik-entry + .crm-quik-entry {
+  padding-top: 12px;
+  border-top: var(--crm-layer-card-border);
+}
+
+.crm-quik-entry + .crm-quik-entry {
+  margin-top: 12px;
+}
+
+.crm-quik-entry > div {
+  flex: 1 1 60%;
+}
+
+.crm-quik-contract {
+  border: var(--crm-layer-card-border);
+  border-radius: var(--crm-radius-sm);
+  padding: 12px;
+  gap: 8px;
+}
+
+.crm-quik-contract > button {
+  justify-self: start;
+}
+
+.crm-quik-back {
+  display: none;
+}
+
+.crm-quik-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+  width: min(500px, calc(100% - 28px));
+}
+
+.crm-quik-dialog.is-wide {
+  width: min(880px, calc(100% - 28px));
+}
+
+.crm-quik-dialog h3 {
+  margin: 0;
+  outline: none;
+}
+
+.crm-quik-body {
+  flex: 1 1 auto;
+  grid-auto-rows: max-content;
+  min-height: 100px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 3px;
+  margin: -3px;
+}
+
+.crm-quik-dialog .crm-input {
+  margin-top: 5px;
+}
+
+.crm-quik-dialog .crm-modal-actions {
+  flex-wrap: wrap;
+  margin: 0;
+}
+
+.crm-quik-dialog .crm-button:disabled {
+  background: var(--crm-surface-muted);
+  border-color: var(--crm-border);
+  color: var(--crm-text-secondary);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.crm-quik-ack {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.crm-quik-ack input {
+  flex: none;
+}
+
+@media (max-width: 1120px) and (min-width: 921px), (max-width: 850px) {
+  .crm-quik-record,
+  .crm-quik.is-detail .crm-quik-list-panel,
+  .crm-quik.is-detail .crm-quik-queues {
+    display: none;
+  }
+
+  .crm-quik-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .crm-quik.is-detail .crm-quik-record {
+    display: grid;
+  }
+
+  .crm-quik-back {
+    display: inline-block;
+    justify-self: start;
+  }
+
+  .crm-quik-list {
+    max-height: none;
+    overflow: visible;
+  }
+}
+
+@media (max-width: 640px) {
+  .crm-page[data-page="trading"] .crm-trading-shell {
+    padding: 10px;
+    gap: 12px;
+  }
+
+  .crm-page[data-page="trading"] .crm-trading-actions {
+    max-width: 100%;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .crm-page[data-page="trading"] .crm-trading-tabs {
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  .crm-quik-record,
+  .crm-quik-journal,
+  .crm-quik-dialog {
+    padding: 12px;
+  }
+
+  .crm-quik-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .crm-quik-facts > div:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .crm-quik-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .crm-quik-tabs .crm-tab,
+  .crm-quik-filter {
+    padding: 6px 8px;
+  }
+
+  .crm-quik-table .uk-table th,
+  .crm-quik-table .uk-table td {
+    padding: 8px 6px;
+    font-size: 12px;
+  }
+
+  .crm-quik-dialog .crm-modal-actions .crm-button,
+  .crm-page[data-page="trading-card"] .crm-terminal-actions .crm-button {
+    flex: 1 1 auto;
+  }
+
+  .crm-quik-dialog .crm-quik-table .uk-table thead {
+    display: none;
+  }
+
+  .crm-quik-dialog .crm-quik-table .uk-table tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .crm-quik-dialog .crm-quik-table .uk-table td:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .crm-quik-dialog .crm-quik-table .uk-table td + td::before {
+    display: block;
+    content: 'Сейчас в QUIK';
+    margin-bottom: 4px;
+    font-weight: 600;
+  }
+
+  .crm-quik-dialog .crm-quik-table .uk-table td:last-child::before {
+    content: 'После обновления';
+  }
 }
 
 /* 15. Mobile rules for registry */

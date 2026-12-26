@@ -699,7 +699,7 @@
     return false;
   }
 
-  function applyStaticFilters(scope) {
+  function applyStaticFilters(scope, preservePage) {
     getFilterPanels(scope || document).forEach(function (panel) {
       if (!panel.matches('.crm-registry-filters')) return;
 
@@ -724,7 +724,7 @@
       const emptyState = getStaticEmptyState(target.shell, panel);
       if (emptyState) emptyState.hidden = visibleCount > 0;
 
-      refreshPaginationForTable(target.table, true);
+      refreshPaginationForTable(target.table, !preservePage);
     });
   }
 
@@ -1643,8 +1643,6 @@
 
     event.preventDefault();
 
-    var sortKey = th.getAttribute('data-sort-key');
-    var sortType = th.getAttribute('data-sort-type') || 'text';
     var currentSort = th.getAttribute('aria-sort');
 
     // Determine next sort direction
@@ -1671,12 +1669,29 @@
       sortSpan.textContent = nextSort === 'ascending' ? '▴' : '▾';
     }
 
-    // Get table body and rows
+    sortStaticRows(table, th, nextSort);
+    refreshPaginationForTable(table, true);
+  });
+
+  // An editor may change the sort key or the text matched by an existing filter.
+  // Reuse the same table controls, preserving the current page and sort direction.
+  document.addEventListener('crm:registry-updated', function (event) {
+    const panel = event.target;
+    if (!(panel instanceof Element) || !panel.matches('.crm-registry-filters')) return;
+    const target = getStaticFilterTarget(panel);
+    if (!target) return;
+    const header = target.table.querySelector('th[data-sort-key][aria-sort="ascending"], th[data-sort-key][aria-sort="descending"]');
+    if (header) sortStaticRows(target.table, header, header.getAttribute('aria-sort'), true);
+    applyStaticFilters(panel, true);
+  });
+
+  function sortStaticRows(table, th, nextSort, includeFiltered) {
+    var sortType = th.getAttribute('data-sort-type') || 'text';
     var tbody = table.querySelector('tbody');
     if (!tbody) return;
 
     var rows = Array.from(tbody.querySelectorAll(':scope > tr:not([data-sort-ignore])')).filter(function (row) {
-      return !row.classList.contains('is-filter-hidden');
+      return includeFiltered || !row.classList.contains('is-filter-hidden');
     });
     if (rows.length === 0) return;
 
@@ -1701,9 +1716,7 @@
     rows.forEach(function (row) {
       tbody.appendChild(row);
     });
-
-    refreshPaginationForTable(table, true);
-  });
+  }
 
   function normalizeSortText(value) {
     return String(value || '').replace(/\s+/g, ' ').trim();
@@ -1851,7 +1864,7 @@
       meta: 'Торговый профиль · BR-2026/00412 · Распорядитель Иванов И.И.',
       status: 'Активен',
       statusClass: 'success',
-      href: 'trading-card.html',
+      href: 'trading.html#quik/5012',
       search: 'INV-1012 АО Глобал Ресурс Траст Иванов И.И. торговый профиль WebQUIK trading inv ao'
     },
     {

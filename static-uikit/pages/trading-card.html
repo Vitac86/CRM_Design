@@ -285,6 +285,7 @@
                       + Выдать терминал
                     </button>
                   </div>
+                  <p class="crm-quik-hint">Откройте доступы QUIK для нужного UID. Ручные действия требуют отдельного подтверждения.</p>
                   <div class="crm-terminals-list">
 
                     <!-- QUIK Desktop -->
@@ -300,7 +301,7 @@
                         </div>
                         <div class="crm-terminal-field">
                           <dt>UID</dt>
-                          <dd>QD-1011</dd>
+                          <dd data-role="quik-uid">QD-1011</dd>
                         </div>
                         <div class="crm-terminal-field">
                           <dt>Выдан</dt>
@@ -311,6 +312,11 @@
                           <dd>10.24.11.18</dd>
                         </div>
                       </dl>
+                      <div class="crm-terminal-actions" role="group" aria-label="Ручные действия для UID QD-1011">
+                        <a class="uk-button uk-button-default crm-button" data-action="compare-quik-rights" href="trading.html#quik/QD-1011">Сверить права</a>
+                        <a class="uk-button uk-button-default crm-button" data-action="add-quik-code" href="trading.html#quik/QD-1011/add">Добавить код договора</a>
+                        <a class="uk-button uk-button-default crm-button" data-action="reset-terminal-password" href="trading.html#quik/QD-1011/password">Перевыдать пароль</a>
+                      </div>
                     </div>
 
                     <!-- QUIK Mobile -->
@@ -326,7 +332,7 @@
                         </div>
                         <div class="crm-terminal-field">
                           <dt>UID</dt>
-                          <dd>QM-1011</dd>
+                          <dd data-role="quik-uid">QM-1011</dd>
                         </div>
                         <div class="crm-terminal-field">
                           <dt>Выдан</dt>
@@ -337,15 +343,10 @@
                           <dd>12.04.2027</dd>
                         </div>
                       </dl>
-                      <div class="crm-terminal-actions">
-                        <button
-                          class="uk-button uk-button-default crm-button"
-                          type="button"
-                          data-action="reset-terminal-password"
-                          data-terminal="quik-mobile"
-                        >
-                          Обновить пароль
-                        </button>
+                      <div class="crm-terminal-actions" role="group" aria-label="Ручные действия для UID QM-1011">
+                        <a class="uk-button uk-button-default crm-button" data-action="compare-quik-rights" href="trading.html#quik/QM-1011">Сверить права</a>
+                        <a class="uk-button uk-button-default crm-button" data-action="add-quik-code" href="trading.html#quik/QM-1011/add">Добавить код договора</a>
+                        <a class="uk-button uk-button-default crm-button" data-action="reset-terminal-password" href="trading.html#quik/QM-1011/password">Перевыдать пароль</a>
                       </div>
                     </div>
 
@@ -362,13 +363,18 @@
                         </div>
                         <div class="crm-terminal-field">
                           <dt>UID</dt>
-                          <dd>WQ-1011</dd>
+                          <dd data-role="quik-uid">WQ-1011</dd>
                         </div>
                         <div class="crm-terminal-field">
                           <dt>Выдан</dt>
                           <dd>01.03.2026</dd>
                         </div>
                       </dl>
+                      <div class="crm-terminal-actions" role="group" aria-label="Ручные действия для UID WQ-1011">
+                        <a class="uk-button uk-button-default crm-button" data-action="compare-quik-rights" href="trading.html#quik/WQ-1011">Сверить права</a>
+                        <a class="uk-button uk-button-default crm-button" data-action="add-quik-code" href="trading.html#quik/WQ-1011/add">Добавить код договора</a>
+                        <a class="uk-button uk-button-default crm-button" data-action="reset-terminal-password" href="trading.html#quik/WQ-1011/password">Перевыдать пароль</a>
+                      </div>
                     </div>
 
                   </div>
@@ -380,40 +386,6 @@
           </ul>
 
         </div>
-
-        <!-- ── Password reset modal ──────────────────────────────────────── -->
-        <div class="crm-modal" data-role="terminal-password-modal" hidden>
-          <div class="crm-modal-backdrop" data-action="close-terminal-password-modal"></div>
-          <div class="crm-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="terminal-password-modal-title">
-            <button
-              class="crm-modal-close"
-              type="button"
-              aria-label="Закрыть"
-              data-action="close-terminal-password-modal"
-            >
-              ×
-            </button>
-            <h3 id="terminal-password-modal-title">Обновить пароль</h3>
-            <p>Вы собираетесь сбросить пароль для терминала <strong>QUIK Mobile</strong>. Клиенту будет направлен новый временный пароль.</p>
-            <div class="crm-modal-actions">
-              <button
-                class="uk-button crm-button-primary crm-button"
-                type="button"
-                data-action="confirm-terminal-password"
-              >
-                Подтвердить
-              </button>
-              <button
-                class="uk-button uk-button-default crm-button"
-                type="button"
-                data-action="close-terminal-password-modal"
-              >
-                Отмена
-              </button>
-            </div>
-          </div>
-        </div>
-
       </div>
       </section>
     </main>
