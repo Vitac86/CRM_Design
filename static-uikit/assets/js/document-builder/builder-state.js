@@ -180,6 +180,7 @@
     var changed = this.commit(label || 'update field', function (project) {
       var field = project.fields.find(function (item) { return item.id === id; });
       if (!field) return;
+      patch = ns.schema.geometryPatch(field, patch);
       Object.keys(patch).forEach(function (key) {
         if (patch[key] === undefined) delete field[key];
         else field[key] = ns.schema.clone(patch[key]);
@@ -390,13 +391,17 @@
   };
 
   BuilderState.prototype.duplicateSelected = function () {
-    var field = this.field();
+    return this.duplicateField(this.field());
+  };
+
+  BuilderState.prototype.duplicateField = function (field) {
     if (!field) return null;
     var copy = ns.schema.clone(field);
     copy.id = this.uniqueFieldId(field.id + '-copy');
-    copy.left = Number(copy.left || 0) + 2;
-    copy.top = Number(copy.top || 0) + 2;
-    copy.baselineTop = Number(copy.baselineTop || 0) + 2;
+    Object.assign(copy, ns.schema.geometryPatch(field, {
+      left: Number(field.left) + 2, top: ns.schema.fieldGeometry(field).top + 2,
+      baselineTop: Number(field.baselineTop) + 2
+    }));
     copy.reviewStatus = 'unreviewed';
     delete copy.layoutMode;
     delete copy.flowBlockId;

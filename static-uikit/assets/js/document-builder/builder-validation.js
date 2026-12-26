@@ -131,7 +131,15 @@
       lines: layout.lines.length,
       regions: layout.usedRegions.length,
       assignments: layout.lines.map(function (line) {
-        return { regionIndex: line.regionIndex, page: line.page, text: line.text };
+        var region = result.regions[line.regionIndex];
+        var declared = field.flowRegions && field.flowRegions[line.regionIndex] || field;
+        var offset = region.baselineTop - Number(declared.baselineTop);
+        return {
+          regionIndex: line.regionIndex, page: line.page, text: line.text,
+          fontSize: layout.size, indent: line.lineIndex === 0 ? region.firstLineIndent || 0 : 0,
+          align: region.align, widthScale: layout.widthScale || 1,
+          lineOffset: offset + line.lineIndex * global.CRMDocumentEngine.textLayout.lineHeightAt(region, layout.size)
+        };
       }),
       formatter: result.formatter,
       value: result.value,
@@ -1400,9 +1408,12 @@
         errors.push(item('error', 'field-width', 'Ширина текстового поля должна быть положительной.', field));
       }
       var geometry = ns.schema.fieldGeometry(field);
-      var right = Number(field.left) + (type === 'check' ? Number(field.boxSize || field.glyphSize || 8.5) : Number(field.width || 0));
-      var bottom = type === 'check' ? Number(field.baselineTop) + Number(field.boxSize || field.glyphSize || 8.5) : geometry.top + geometry.height;
-      if (Number(field.left) < 0 || geometry.top < 0 || right > page.width + 0.5 || bottom > page.height + 0.5 || Number(field.baselineTop) > page.height) {
+      var right = geometry.left + geometry.width;
+      var bottom = geometry.top + geometry.height;
+      if (Number(field.left) < 0 || geometry.left < 0 || geometry.top < -1e-6 ||
+          right > page.width + 0.5 || bottom > page.height + 0.5 ||
+          Number(field.baselineTop) < 0 || Number(field.baselineTop) > page.height ||
+          geometry.baseline < 0 || geometry.baseline > page.height) {
         errors.push(item('error', 'out-of-bounds', 'Поле выходит за границы страницы.', field));
       }
       if (type !== 'static' && !field.source) errors.push(item('error', 'missing-source', 'Не указан источник.', field));
@@ -1489,8 +1500,8 @@
     return { errors: errors, warnings: warnings };
   }
 
-  function analyzeProfile(project, profileId, overrides, fonts) {
-    var payload = ns.fixtures.payloadFor(profileId, project, overrides);
+  function analyzeProfile(project, profileId, overrides, fonts, suppliedPayload) {
+    var payload = suppliedPayload || ns.fixtures.payloadFor(profileId, project, overrides);
     var renderer = global.CRMDocumentEngine.overlayRenderer;
     var productionPlan = renderer.plan(project, payload, fonts);
     return {
@@ -1630,8 +1641,8 @@
   Validation.loadProjectFonts = loadProjectFonts;
   Validation.unsupportedCharacters = unsupportedCharacters;
   Validation.analyzeField = analyzeField;
-  Validation.analyzeProfile = function (project, profileId, overrides) {
-    return loadProjectFonts(project).then(function (fonts) { return analyzeProfile(project, profileId, overrides, fonts); });
+  Validation.analyzeProfile = function (project, profileId, overrides, payload) {
+    return loadProjectFonts(project).then(function (fonts) { return analyzeProfile(project, profileId, overrides, fonts, payload); });
   };
   Validation.runAll = runAll;
   Validation.structural = structural;

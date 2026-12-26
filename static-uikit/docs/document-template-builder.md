@@ -113,11 +113,36 @@ have their outlines hidden temporarily.
 
 ## Precision helpers
 
-Snapping uses page edges/centres, existing field edges and baselines, and PDF.js
-text-content geometry (including reliable checkbox glyph text where present).
-Snapping is optional and never creates or classifies fields automatically.
+**Магнит** is on by default. A dashed guide appears within 5 CSS pixels of a
+target at any zoom. The status strip shows the axis, target coordinate and
+alignment type. Hold `Alt` during a drag to bypass snapping and release it to
+resume. The arrow keys always use the precise increments above.
+
+- Drag a field to align either edge, its centre or its visible text baseline.
+  Each axis is independent. A horizontal drag preserves the original row.
+- Drag the corner to align the right and bottom edges. Checkboxes stay square
+  and use the print renderer's size, offsets, inset and mark style.
+- Drag the red handle to align the baseline without moving the box. Text
+  baselines account for `baselineShift`. Nearby PDF text is a secondary
+  reference when no mapped field or page guide is in range. Scans without a
+  text layer still have page and field guides.
+- Draw from either corner. Both ends snap. A click or a rectangle smaller
+  than 4 × 4 pt leaves the project unchanged. A completed drag takes one undo
+  step. Escape cancels it.
+- Hover or select a field to see its name, or turn on **Все подписи** to show
+  every name at once.
+
+Changing `top` also moves the baseline by the same amount. For a field with
+explicit continuation lines, editing its coordinates updates the first
+printed region. The other regions keep their own positions. A Word-flow
+reference still gets its printed position from its owning block.
+
+Edits clear outdated validation results and the old generated PDF. The
+production map and registry buttons rerun validation before download.
+Use the generated PDF to check final pagination and expansion shifts.
+
 The toolbar shows zoom-aware cursor coordinates; millimetres can be displayed in
-addition to the authoritative points. The compact page list records each page's
+place of the point readout. The compact page list records each page's
 actual point dimensions, including mixed portrait/landscape PDFs.
 
 ## Sources and wizard controls

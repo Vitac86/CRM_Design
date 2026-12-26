@@ -57,6 +57,11 @@ textarea.dtb-control { resize: vertical; }
 .dtb-canvas-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px; padding: 6px 8px; border-bottom: 1px solid var(--dtb-border); background: #fff; }
 .dtb-tool-group { display: flex; align-items: center; gap: 4px; }
 .dtb-tool-group label { display: flex; align-items: center; gap: 3px; font-size: 11px; }
+.dtb-snap-hint { color: var(--dtb-muted); margin-right: 6px; font-size: 10px; }
+.dtb-snap-hint kbd { padding: 1px 4px; border: 1px solid var(--dtb-border); border-radius: 3px; background: #f8fafc; }
+.dtb-canvas-status span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#dtb-coordinate-readout { flex-shrink: 0; font-variant-numeric: tabular-nums; }
+#dtb-placement-status.is-snapped { color: #9d1970; font-weight: 600; }
 .dtb-tool { padding: 4px 7px; font-size: 11px; }
 .dtb-canvas-status { display: flex; justify-content: space-between; gap: 10px; padding: 5px 10px; color: #526176; background: #f8fafc; border-bottom: 1px solid var(--dtb-border); font-size: 10px; }
 .dtb-canvas-scroll { position: relative; min-height: 0; overflow: auto; padding: 24px; cursor: default; }
@@ -78,12 +83,15 @@ textarea.dtb-control { resize: vertical; }
 .dtb-baseline { stroke: #e1324f; stroke-width: 1.2; vector-effect: non-scaling-stroke; pointer-events: none; }
 .dtb-field-label { fill: #0f407c; font: 600 9px/1 ui-monospace, monospace; pointer-events: none; paint-order: stroke; stroke: #fff; stroke-width: 2px; }
 .dtb-fast-text { fill: #0b5c2f; opacity: .78; font-family: 'Liberation Serif', serif; pointer-events: none; }
-.dtb-check-preview { fill: none; stroke: #0b5c2f; stroke-width: 1.5; vector-effect: non-scaling-stroke; pointer-events: none; }
+.dtb-check-preview { pointer-events: none; }
+.dtb-overlay:not(.show-labels) .dtb-field:not(.is-selected):not(:hover) :is(.dtb-field-label, .dtb-flow-label, .dtb-expansion-label),
+.dtb-overlay:not(.show-labels) g:not(:hover) > .dtb-word-flow-frame:not(.is-selected) + .dtb-word-flow-label { display: none; }
 .dtb-handle { fill: #fff; stroke: #1e5ca8; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .dtb-resize-handle { cursor: nwse-resize; }
 .dtb-baseline-handle { cursor: ns-resize; fill: #fff1f3; stroke: #e1324f; }
 .dtb-field-box.is-drawing { fill: rgba(30,92,168,.15); stroke-dasharray: 4 3; }
-.dtb-snap-guide { stroke: #d92d20; stroke-width: 1; stroke-dasharray: 3 2; vector-effect: non-scaling-stroke; pointer-events: none; }
+.dtb-snap-guide { stroke: #d2158e; stroke-width: 1.2; stroke-dasharray: 5 3; vector-effect: non-scaling-stroke; pointer-events: none; }
+.dtb-snap-guide[data-anchor="baseline"] { stroke-dasharray: 2 2; }
 .dtb-inspector { padding: 10px; }
 .dtb-inspector-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .dtb-inspector-heading h2 { overflow: hidden; margin: 0; font: 600 14px/1.2 ui-monospace, monospace; text-overflow: ellipsis; }

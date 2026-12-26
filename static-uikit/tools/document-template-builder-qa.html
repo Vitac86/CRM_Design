@@ -1660,6 +1660,114 @@
             .then(function () { throw new Error('External font fetch was allowed'); }, function (error) { assert(/Внешний URL шрифта запрещён/.test(error.message)); });
         });
     });
+    // Geometry is in PDF points, independent of the browser's device pixel ratio.
+    function placementFixture(zoom, text) {
+      var target = { id: 'ref', page: 0, left: 110, top: 80, width: 100, height: 20, baselineTop: 94 };
+      var moving = { id: 'move', page: 0, left: 310, top: 160, width: 56, height: 36, baselineTop: 187 };
+      var other = Object.assign({}, target, { id: 'other', page: 1, left: 156 });
+      var placement = new ns.Placement({ width: 500, height: 600 }, zoom,
+        [moving, other, target], text || [], 0, moving.id);
+      return { field: moving, placement: placement };
+    }
+
+    add('Magnet aligns opposite corners, centres and baselines at a fixed screen radius', function () {
+      [0.5, 1, 2, 4].forEach(function (zoom) {
+        var test = placementFixture(zoom), place = test.placement, field = test.field;
+        var edge = place.move(field, 154 - field.left + 2 / zoom, 0, true);
+        equal(edge.left + field.width, 210, 'right edge');
+        assert(!('top' in edge), 'stationary axis drift');
+        equal(place.guides.length, 1);
+        equal(place.move(field, 132 - field.left + 2 / zoom, 0, true).left, 132, 'centre');
+        equal(place.move(field, 0, 94 - field.baselineTop + 1 / zoom, true).baselineTop, 94);
+        equal(place.move(field, 1 / zoom, 0, true).left, 310 + 1 / zoom, 'self excluded');
+        equal(place.move(field, 110 - field.left - 6 / zoom, 0, true).left, 110 - 6 / zoom, 'outside radius');
+        equal(place.move(field, -198, 0, false).left, 112, 'bypass');
+        equal(place.guides.length, 0);
+      });
+    });
+    add('Drawing works in reverse, resize snaps the actual corner, page bounds apply without magnet', function () {
+      var test = placementFixture(1), place = test.placement, field = test.field;
+      var box = place.draw({ left: 212, top: 302 }, { left: 109, top: 79 }, 'text', true);
+      equal(box.left, 110); equal(box.width, 100); equal(box.top, 80); equal(box.height, 220);
+      var resize = place.resize(Object.assign({}, field, { left: 54, top: 40, baselineTop: 57, multiline: true }), 102, 26, true);
+      equal(resize.width, 156); equal(resize.height, 60); equal(resize.maxHeight, 60);
+      var patch = place.move(field, 2000, 2000, false);
+      equal(patch.left, 444); equal(patch.top, 564); equal(patch.baselineTop, 591);
+      equal(place.resize(field, -200, -200, true).width, 2);
+    });
+    add('PDF text aligns by visible baseline including shift and ignores blank text', function () {
+      var test = placementFixture(1, [
+        { left: 260, width: 45, baselineTop: 140, text: 'Caption' },
+        { left: 300, width: 14, baselineTop: 141, text: '   ' }
+      ]);
+      test.field.baselineShift = 3;
+      equal(test.placement.baseline(test.field, -43, true).baselineTop, 143);
+      equal(test.placement.guides[0].value, 140);
+      equal(test.placement.move(test.field, 0, -43, true).top, 116);
+      equal(test.placement.draw({ left: 310, top: 130 }, { left: 420, top: 155 }, 'text', true).top, 129.308);
+    });
+    add('Checkbox geometry, tuning, resize and page limits agree with the print renderer', function () {
+      var place = placementFixture(1).placement;
+      var field = { type: 'check', page: 0, left: 68, glyphSize: 10, baselineTop: 208.8, offsetX: 2, offsetY: 1 };
+      var box = ns.schema.fieldGeometry(field);
+      assert(Math.abs(box.height - 7.2) < 1e-6 && Math.abs(box.top - 200) < 1e-6);
+      var edited = Object.assign({}, field, place.resize(field, 11.8, 0, false));
+      var print = frame.CRMDocumentEngine.checkbox.boxRect(edited.left, -edited.baselineTop, edited.glyphSize, edited);
+      equal(print.x, 70); equal(print.size, 19); equal(-print.y - print.size, 200);
+      var drawn = place.draw({ left: 30, top: 580 }, { left: 75, top: 620 }, 'check', false);
+      equal(drawn.width, drawn.height);
+      assert(ns.schema.checkboxBaseline({ boxSize: drawn.width }, drawn.top) <= 600);
+    });
+    add('The first printed region follows field edits. Continuations survive undo and redo', function () {
+      return app.openExisting('accession-application-fl').then(function () {
+        var field = app.state.field('tariffStock');
+        var previous = field.left;
+        var other = JSON.stringify(field.flowRegions[1]);
+        app.state.selectField(field.id);
+        app.state.updateField(field.id, { left: 500, top: field.top + 1, width: 53 });
+        var exported = ns.schema.toProduction(app.state.project).fields.find(function (f) { return f.id === field.id; });
+        var region = frame.CRMDocumentEngine.textLayout.regionsFor(exported)[0];
+        equal(region.left, 500); equal(region.width, 53); equal(region.baselineTop, 471.35);
+        equal(JSON.stringify(exported.flowRegions[1]), other);
+        app.state.undo(); equal(currentField().flowRegions[0].left, previous);
+        app.state.redo(); equal(currentField().flowRegions[0].left, 500);
+        var next = ns.schema.flowRegions(currentField()); next[0].left = 501;
+        app.state.updateField(field.id, { flowRegions: next });
+        equal(currentField().left, 501);
+      });
+    });
+    add('A stale validation cannot unlock export or overwrite a newer edit', function () {
+      var validation = app.validateCurrent();
+      app.state.updateField('tariffStock', { left: -300 });
+      return validation.then(function (result) {
+        equal(result.errors[0].code, 'stale');
+        assert(!app.state.validation && !app.state.batchResults);
+        assert(!app.productionExportAllowed());
+        app.state.undo();
+        return app.goToPage(1);
+      }).then(function () {
+        assert(!currentField(), 'off-page selection persisted');
+        return app.goToPage(0);
+      });
+    });
+    add('Multiline preview uses line spacing, alignment and the effective baseline', function () {
+      var project = ns.schema.emptyProject();
+      project.fields.push({
+        id: 'multiline-test', type: 'static', page: 0, left: 100, width: 120,
+        top: 110, height: 40, baselineTop: 122, baselineShift: 2, align: 'right',
+        text: 'First line\nSecond line', font: 'legalSerif', fontSize: 12, minFontSize: 9,
+        multiline: true, lineHeight: 15, maxHeight: 40
+      });
+      app.state.setProject(project);
+      return app.validateCurrent().then(function () {
+        var lines = frame.document.querySelectorAll('#dtb-overlay .dtb-fast-text');
+        equal(lines.length, 2, 'two visible lines');
+        equal(lines[0].getAttribute('text-anchor'), 'end');
+        var a = lines[0].getCTM(), b = lines[1].getCTM();
+        assert(Math.abs(a.f - app.viewer.pdfToCss(100, 120).y) < 0.01, 'shifted baseline');
+        assert(Math.abs(b.f - a.f - 15 * app.viewer.zoom) < 0.01, 'line pitch');
+      });
+    });
     add('No console errors occur in a successful run', function () { equal(frame.__qaConsoleErrors.length, 0, 'console.error calls'); });
 
     function cloneProject(project) { return ns.schema.clone(project); }

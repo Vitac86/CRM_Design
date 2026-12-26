@@ -112,20 +112,22 @@
             <button class="dtb-tool" type="button" id="dtb-fit-page">Страница</button>
           </div>
           <div class="dtb-tool-group">
-            <label><input id="dtb-snap" type="checkbox" checked/> Snap</label>
-            <label><input id="dtb-mm" type="checkbox"/> mm</label>
-            <label><input id="dtb-outlines" type="checkbox" checked/> Outlines</label>
+            <label title="Привязка к краям, центрам и строкам текста"><input id="dtb-snap" type="checkbox" checked/> Магнит</label>
+            <span class="dtb-snap-hint"><kbd>Alt</kbd> без привязки</span>
+            <label><input id="dtb-mm" type="checkbox"/> мм</label>
+            <label><input id="dtb-outlines" type="checkbox" checked/> Рамки</label>
+            <label title="Показывать названия всех полей"><input id="dtb-labels" type="checkbox"/> Все подписи</label>
           </div>
         </div>
         <div class="dtb-canvas-status">
           <span id="dtb-pdf-status">PDF не открыт</span>
-          <span>Fast canvas preview · только позиционирование</span>
+          <span id="dtb-placement-status">Разметка · для проверки печати сформируйте PDF</span>
           <span id="dtb-coordinate-readout">x — · y —</span>
         </div>
         <div class="dtb-canvas-scroll" id="dtb-canvas-scroll">
           <div class="dtb-page-stage" id="dtb-page-stage">
             <canvas id="dtb-pdf-canvas"></canvas>
-            <svg id="dtb-overlay" class="dtb-overlay" aria-label="Редактор overlay-полей"></svg>
+            <svg id="dtb-overlay" tabindex="-1" class="dtb-overlay" aria-label="Редактор overlay-полей"></svg>
           </div>
         </div>
       </section>
@@ -218,6 +220,7 @@
   <script src="../assets/js/document-builder/project-import-export.js"></script>
   <script src="../assets/js/document-builder/builder-validation.js"></script>
   <script src="../assets/js/document-builder/pdf-viewer.js"></script>
+  <script src="../assets/js/document-builder/field-placement.js"></script>
   <script src="../assets/js/document-builder/field-overlay-editor.js"></script>
   <script src="../assets/js/document-builder/property-inspector.js"></script>
   <script src="../assets/js/document-builder/word-flow-editor.js"></script>

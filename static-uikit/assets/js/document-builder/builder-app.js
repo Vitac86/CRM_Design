@@ -21,6 +21,7 @@
     this.customFixtures = [];
     this.currentFit = null;
     this.previewInspection = null;
+    this._revision = 0;
     this._analysisTimer = 0;
     this._toastTimer = 0;
     this.ready = false;
@@ -53,6 +54,12 @@
         if (self.editor) self.editor.render();
       },
       onPageChanged: function (pageIndex) {
+        var selected = self.state.field() || self.state.wordFlowBlock();
+        if (selected && Number(selected.page) !== pageIndex) {
+          self.state.selectedFieldId = null;
+          self.state.selectedWordFlowBlockId = null;
+        }
+        if (self.editor && self.editor.interaction) self.editor.cancel();
         self.state.pageIndex = pageIndex;
         self.state.emit('page');
       }
@@ -66,12 +73,25 @@
       // canvas shows the text distributed exactly as it will be printed.
       getAssignments: function (fieldId) {
         if (!self.currentFit) return null;
-        var entry = (self.currentFit.fields || []).filter(function (item) {
+        var entry = (self.currentFit.fields || []).find(function (item) {
           return item.fieldId === fieldId;
-        })[0];
+        });
+        if (entry && entry.result && ['hidden', 'empty'].indexOf(entry.result.status) !== -1) return [];
         return entry && entry.result ? entry.result.assignments || null : null;
       },
       onCoordinates: function (point) { self._showCoordinates(point); },
+      onGuides: function (guides, enabled) {
+        var status = byId('dtb-placement-status');
+        var names = { edge: 'край', center: 'центр', baseline: 'строка текста' };
+        var labels = guides.map(function (guide) {
+          var value = self.state.mmDisplay ? guide.value * 25.4 / 72 : guide.value;
+          return guide.axis.toUpperCase() + ' ' + value.toFixed(2) +
+            (self.state.mmDisplay ? ' мм' : ' pt') + ' · ' + names[guide.kind];
+        });
+        status.classList.toggle('is-snapped', !!labels.length);
+        status.textContent = labels.length ? Array.from(new Set(labels)).join(' / ')
+          : enabled === false ? 'Свободное перемещение' : 'Разметка · для проверки печати сформируйте PDF';
+      },
       onMessage: this.message.bind(this)
     });
     this.inspector = new ns.Inspector({
@@ -221,8 +241,8 @@
     byId('dtb-validate').addEventListener('click', function () { self.validateCurrent(); });
     byId('dtb-run-all').addEventListener('click', function () { self.runAllProfiles(); });
     byId('dtb-export-project').addEventListener('click', this.exportProject.bind(this));
-    byId('dtb-export-map').addEventListener('click', this.exportProductionMap.bind(this));
-    byId('dtb-export-registry').addEventListener('click', this.exportRegistry.bind(this));
+    byId('dtb-export-map').addEventListener('click', function () { self._validatedExport(self.exportProductionMap); });
+    byId('dtb-export-registry').addEventListener('click', function () { self._validatedExport(self.exportRegistry); });
     byId('dtb-export-fixtures').addEventListener('click', this.exportFixtures.bind(this));
     byId('dtb-export-qa').addEventListener('click', this.exportQa.bind(this));
     byId('dtb-toggle-preview').addEventListener('click', function () { byId('dtb-final-preview').hidden = !byId('dtb-final-preview').hidden; });
@@ -238,6 +258,7 @@
     byId('dtb-snap').addEventListener('change', function () { self.state.snapping = this.checked; });
     byId('dtb-mm').addEventListener('change', function () { self.state.mmDisplay = this.checked; });
     byId('dtb-outlines').addEventListener('change', function () { self.state.outlinesVisible = this.checked; self.editor.render(); });
+    byId('dtb-labels').addEventListener('change', function () { self.editor.svg.classList.toggle('show-labels', this.checked); });
     byId('dtb-profile').addEventListener('change', function () { self.state.profileId = this.value; self.state.payloadOverrides = {}; self.state.emit('profile'); });
     byId('dtb-payload-filter').addEventListener('input', this.renderPayload.bind(this));
     byId('dtb-field-filter').addEventListener('input', this.renderFieldList.bind(this));
@@ -277,8 +298,32 @@
     }
   };
 
+  // Documents, test data and geometry all affect the printed output. An
+  // edit also invalidates any unfinished analysis for the previous revision.
+  TemplateBuilderApp.prototype._invalidateResults = function () {
+    this._revision += 1;
+    clearTimeout(this._analysisTimer);
+    this.state.validation = null;
+    this.state.batchResults = null;
+    this.currentFit = null;
+    byId('dtb-issues').textContent = '';
+    byId('dtb-fit-table').textContent = '';
+    byId('dtb-validation-summary').textContent = 'Проверка не запускалась';
+    if (!this.previewUrl) return;
+    this.previewInspection = null;
+    byId('dtb-final-preview').hidden = true;
+    byId('dtb-final-frame').removeAttribute('src');
+    byId('dtb-download-preview').removeAttribute('href');
+    byId('dtb-download-preview').classList.add('is-disabled');
+    this._revokePreviewUrl();
+  };
+
   TemplateBuilderApp.prototype.render = function (reason) {
     if (!this.state.project) return;
+    if (['model', 'project', 'pdf', 'profile', 'payload', 'undo', 'redo'].indexOf(reason) !== -1) {
+      this._invalidateResults();
+      if (this.sourceInfo) this._scheduleAnalysis();
+    }
     if (reason === 'identifier-protection' && this.state.lastIdentifierViolation) {
       this.message(this.state.lastIdentifierViolation.message, true);
     }
@@ -298,7 +343,6 @@
       if (this.viewer.pageIndex !== this.state.pageIndex) this.viewer.setPage(this.state.pageIndex);
       else this.editor.render();
     }
-    if (['model', 'project', 'profile', 'undo', 'redo'].indexOf(reason) !== -1) this._scheduleAnalysis();
   };
 
   TemplateBuilderApp.prototype.renderMetadata = function () {
@@ -380,18 +424,20 @@
 
   TemplateBuilderApp.prototype._scheduleAnalysis = function () {
     var self = this;
+    var revision = this._revision;
     clearTimeout(this._analysisTimer);
     this._analysisTimer = global.setTimeout(function () {
       if (!self.state.project || !self.sourceInfo) return;
-      ns.validation.analyzeProfile(self.state.project, self.state.profileId, self.state.payloadOverrides)
+      ns.validation.analyzeProfile(self.state.project, self.state.profileId, self.state.payloadOverrides, self.getPayload())
         .then(function (result) {
+          if (revision !== self._revision) return;
           self.currentFit = result;
           self.renderCurrentFit();
           // Redraw the page so the canvas preview shows the freshly computed
           // distribution across the continuation lines.
           self.editor.render();
         })
-        .catch(function (error) { self.error(error); });
+        .catch(function (error) { if (revision === self._revision) self.error(error); });
     }, 180);
   };
 
@@ -402,7 +448,9 @@
     if (!this.currentFit) return;
     var table = document.createElement('table');
     var head = table.createTHead().insertRow();
-    ['Field', ns.fixtures.profile(this.currentFit.profileId).title].forEach(function (text) { var th = document.createElement('th'); th.textContent = text; head.appendChild(th); });
+    var profileId = this.currentFit.profileId;
+    var profile = this.customFixtures.find(function (item) { return item.id === profileId; }) || ns.fixtures.profile(profileId);
+    ['Field', profile.title].forEach(function (text) { var th = document.createElement('th'); th.textContent = text; head.appendChild(th); });
     var body = table.createTBody();
     this.currentFit.fields.forEach(function (entry) {
       var row = body.insertRow(); row.insertCell().textContent = entry.fieldId;
@@ -428,6 +476,8 @@
         var cell = row.insertCell(); cell.className = 'dtb-fit-cell'; cell.dataset.status = entry.result.status; cell.textContent = entry.result.label;
         cell.addEventListener('click', function () {
           self.state.profileId = profile.profileId; byId('dtb-profile').value = profile.profileId;
+          self.state.payloadOverrides = {};
+          self.state.emit('profile');
           self.goToPage(field.page); self.state.selectField(field.id); self.inspector.render();
         });
       });
@@ -459,16 +509,22 @@
     return ns.fixtures.payloadFor(this.state.profileId, this.state.project, this.state.payloadOverrides);
   };
 
-  TemplateBuilderApp.prototype.newProject = function () {
+  TemplateBuilderApp.prototype._clearSource = function () {
     this._revokeBaseUrl();
-    this.sourceInfo = null;
+    this.sourceInfo = this.state.sourceInfo = null;
     this.state.sourcePdfBytes = null;
     this.state.runtimePdfUrl = '';
+    if (this.editor && this.editor.interaction) this.editor.cancel();
     if (this.viewer) this.viewer.destroy();
     byId('dtb-pdf-canvas').getContext('2d').clearRect(0, 0, byId('dtb-pdf-canvas').width, byId('dtb-pdf-canvas').height);
     byId('dtb-overlay').textContent = '';
     byId('dtb-page-list').textContent = '';
     byId('dtb-existing-template').value = '';
+    byId('dtb-pdf-status').textContent = 'PDF не открыт';
+  };
+
+  TemplateBuilderApp.prototype.newProject = function () {
+    this._clearSource();
     this.state.setProject(ns.schema.emptyProject());
     this.message('Новый проект создан. Задайте метаданные и выберите чистый PDF.');
   };
@@ -480,7 +536,7 @@
     if (!entry || !map) return Promise.reject(new Error('Field map не найден: ' + templateId));
     var nonSerializable = ns.schema.findNonSerializable(map);
     if (nonSerializable.length) return Promise.reject(new Error('Пользовательское правило — только чтение: ' + nonSerializable[0].path));
-    this._revokeBaseUrl();
+    this._clearSource();
     this.state.setProject(ns.schema.fromProduction(map, entry));
     var appliesTo = this.state.project.appliesTo || [];
     var currentProfile = ns.fixtures.profile(this.state.profileId);
@@ -516,7 +572,8 @@
     var self = this;
     if (!file || !/\.pdf$/i.test(file.name)) return Promise.reject(new Error('Выберите PDF-файл.'));
     return file.arrayBuffer().then(function (bytes) {
-      self._revokeBaseUrl();
+      self._clearSource();
+      self._invalidateResults();
       self.baseObjectUrl = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
       self.state.runtimePdfUrl = self.baseObjectUrl;
       self.state.sourcePdfBytes = new Uint8Array(bytes);
@@ -547,6 +604,8 @@
     var oldBytes = this.state.sourcePdfBytes.slice();
     var oldRuntimeUrl = this.state.runtimePdfUrl;
     return file.arrayBuffer().then(function (bytes) {
+      self._invalidateResults();
+      self.sourceInfo = self.state.sourceInfo = null;
       return self.viewer.load(new Uint8Array(bytes), file.name).then(function (newInfo) {
         var dimensions = [];
         var maxPages = Math.max(oldInfo.pages.length, newInfo.pages.length);
@@ -579,39 +638,50 @@
             pagesRequiringReview: Array.from(new Set(dimensions.concat(textChanged).concat(project.fields.map(function (field) { return field.page + 1; })))).sort(function (a, b) { return a - b; })
           };
         });
+        var revision = self._revision;
         return self.validateCurrent().then(function (validation) {
+          if (revision !== self._revision) return;
           var out = validation.errors.filter(function (entry) { return entry.code === 'out-of-bounds'; }).length;
           self.state.project.replacementReview.fieldsOutOfBounds = out;
           self.state.project.replacementReview.fieldsStillInBounds = self.state.project.fields.length - out;
           self.message('PDF заменён: ' + oldInfo.pageCount + ' → ' + newInfo.pageCount + ' стр.; размеры изменены на страницах: ' + (dimensions.join(', ') || 'нет') + '; outside: ' + out + '.');
           return self.state.project.replacementReview;
         });
-      }).catch(function (error) {
+      }, function (error) {
+        self.sourceInfo = self.state.sourceInfo = oldInfo;
         self.state.runtimePdfUrl = oldRuntimeUrl;
         self.state.sourcePdfBytes = oldBytes;
-        return self.viewer.load(oldBytes, 'Восстановленный исходный PDF').then(function () { throw new Error('Invalid replacement PDF: ' + error.message); });
+        return self.viewer.load(oldBytes, 'Восстановленный исходный PDF').then(function () {
+          self.state.emit('pdf');
+          throw new Error('Invalid replacement PDF: ' + error.message);
+        });
       });
     }).catch(function (error) { self.error(error); throw error; });
   };
 
   TemplateBuilderApp.prototype.validateCurrent = function () {
     var self = this;
+    var revision = this._revision;
+    clearTimeout(this._analysisTimer);
     if (!this.sourceInfo) {
       var missing = { errors: [{ level: 'error', code: 'pdf-missing', message: 'Сначала откройте PDF.', fieldId: null, page: null }], warnings: [] };
       this.state.validation = missing; this.renderIssues(); return Promise.resolve(missing);
     }
-    var structural = ns.validation.structural(this.state.project, this.sourceInfo, this.getPayload());
-    this.state.validation = structural;
+    var payload = this.getPayload();
+    var structural = ns.validation.structural(this.state.project, this.sourceInfo, payload);
     // Whether each anchor really sits between two complete drawing blocks can
     // only be answered by the PDF itself, so it is checked here rather than
     // among the declared-number rules above.
-    return ns.validation.anchorGeometry(this.state.project, this.state.runtimePdfUrl)
-      .then(function (geometry) {
-        geometry.errors.forEach(function (issue) { structural.errors.push(issue); });
-        geometry.warnings.forEach(function (issue) { structural.warnings.push(issue); });
-        return ns.validation.analyzeProfile(self.state.project, self.state.profileId,
-                                            self.state.payloadOverrides);
-      }).then(function (fit) {
+    return Promise.all([
+      ns.validation.anchorGeometry(this.state.project, this.state.runtimePdfUrl),
+      ns.validation.analyzeProfile(this.state.project, this.state.profileId, this.state.payloadOverrides, payload)
+    ]).then(function (results) {
+      if (revision !== self._revision) {
+        return { errors: [{ level: 'error', code: 'stale', message: 'Данные изменились во время проверки.' }], warnings: [] };
+      }
+      var geometry = results[0], fit = results[1];
+      geometry.errors.forEach(function (issue) { structural.errors.push(issue); });
+      geometry.warnings.forEach(function (issue) { structural.warnings.push(issue); });
       self.currentFit = fit;
       fit.fields.forEach(function (entry) {
         if (['overflow', 'missing', 'unsupported-glyph', 'error'].indexOf(entry.result.status) !== -1) {
@@ -624,22 +694,27 @@
         }
       });
       var passed = structural.errors.length === 0;
-      self.state.commit('validation status', function (project) {
-        project.qa.automaticValidationPassed = passed;
-        project.qa.lastValidatedAt = passed ? new Date().toISOString() : null;
-        if (passed && ['Draft', 'Mapped'].indexOf(project.qa.status) !== -1) project.qa.status = 'Automatic validation passed';
-      });
+      // Derived status must not consume an undo step or invalidate this check.
+      var qa = self.state.project.qa;
+      qa.automaticValidationPassed = passed;
+      qa.lastValidatedAt = passed ? new Date().toISOString() : null;
+      if (passed && ['Draft', 'Mapped'].indexOf(qa.status) !== -1) qa.status = 'Automatic validation passed';
+      if (!passed && qa.status === 'Automatic validation passed') qa.status = 'Mapped';
       self.state.validation = structural;
+      self.renderMetadata();
       self.renderIssues(); self.renderCurrentFit();
+      self.editor.render();
       return structural;
     }).catch(function (error) { self.error(error); throw error; });
   };
 
   TemplateBuilderApp.prototype.runAllProfiles = function () {
     var self = this;
+    var revision = this._revision;
     if (!this.sourceInfo) return Promise.reject(new Error('Сначала откройте PDF.'));
     byId('dtb-validation-summary').textContent = 'Проверяются 13 профилей…';
     return ns.validation.runAll(this.state.project, {}).then(function (batch) {
+      if (revision !== self._revision) return;
       self.state.batchResults = batch;
       self.renderBatch();
       var c = batch.counts;
@@ -650,14 +725,17 @@
 
   TemplateBuilderApp.prototype.generatePreview = function () {
     var self = this;
-    if (!this.state.runtimePdfUrl) return Promise.reject(new Error('Сначала откройте PDF.'));
+    var revision = this._revision;
+    if (!this.sourceInfo || !this.state.runtimePdfUrl) return Promise.reject(new Error('Сначала откройте PDF.'));
     return this.validateCurrent().then(function (validation) {
+      if (revision !== self._revision) return;
       if (validation.errors.length) throw new Error('Экспорт заблокирован: ' + validation.errors[0].message);
       var url = new URL(self.state.runtimePdfUrl, global.location.href);
       if (url.protocol !== 'blob:' && url.origin !== global.location.origin) throw new Error('Внешние URL запрещены.');
       var template = ns.schema.toProduction(self.state.project, self.state.runtimePdfUrl);
       return global.CRMDocumentEngine.overlayRenderer.render(template, self.getPayload(), { validatePayload: true });
     }).then(function (blob) {
+      if (revision !== self._revision) return;
       self._revokePreviewUrl();
       self.previewUrl = URL.createObjectURL(blob);
       byId('dtb-final-frame').src = self.previewUrl;
@@ -666,12 +744,14 @@
       download.href = self.previewUrl; download.download = self.state.project.outputFilename; download.classList.remove('is-disabled');
       return blob.arrayBuffer().then(function (bytes) {
         return self._inspectGenerated(new Uint8Array(bytes)).then(function (inspection) {
+          if (revision !== self._revision) return;
           self.previewInspection = inspection;
           self.message('Final PDF: ' + inspection.pageCount + ' pages · AcroForm ' + inspection.acroFormFields + ' · widgets ' + inspection.widgets + '.');
           return { blob: blob, inspection: inspection };
         });
       });
     }).catch(function (error) {
+      if (revision !== self._revision) return;
       if (error && error.fieldId) self.state.selectField(error.fieldId);
       self.error(error); throw error;
     });
@@ -697,10 +777,26 @@
     });
   };
 
+  TemplateBuilderApp.prototype._validatedExport = function (download) {
+    var self = this;
+    var revision = this._revision;
+    return this.validateCurrent().then(function () {
+      if (revision !== self._revision) {
+        self.message('Данные изменились во время проверки. Повторите экспорт.', true);
+        return null;
+      }
+      return download.call(self);
+    });
+  };
+
   TemplateBuilderApp.prototype.productionExportAllowed = function () {
-    if (!this.state.validation) this.state.validation = ns.validation.structural(this.state.project, this.sourceInfo, this.getPayload());
+    if (!this.sourceInfo) { this.message('Сначала откройте PDF.', true); return false; }
+    var structural = ns.validation.structural(this.state.project, this.sourceInfo, this.getPayload());
+    var validation = this.state.validation || structural;
     var blockingWarningCodes = { 'unused-wizard': true, 'review-required': true };
-    var blocker = this.state.validation.errors[0] || this.state.validation.warnings.find(function (warning) { return blockingWarningCodes[warning.code]; });
+    var blocker = structural.errors[0] || validation.errors[0] || structural.warnings.find(function (warning) {
+      return blockingWarningCodes[warning.code];
+    });
     if (blocker) {
       console.warn('[DocumentTemplateBuilder] Export blocked:', blocker);
       this.message('Export blocked: ' + blocker.message, true);
@@ -749,6 +845,7 @@
     var self = this;
     return file.text().then(function (text) {
       var imported = ns.io.importProjectText(text);
+      self._clearSource();
       self.state.setProject(imported.project);
       if (imported.warnings.length) self.message(imported.warnings.length + ' unknown properties preserved.');
       return self.safeFetch(imported.project.templateUrl).then(function (response) {
@@ -779,6 +876,10 @@
       data.profiles.forEach(function (profile) {
         var option = document.createElement('option'); option.dataset.custom = 'true'; option.value = profile.id; option.textContent = 'Imported · ' + profile.title; select.appendChild(option);
       });
+      select.value = self.state.profileId;
+      if (!select.value) select.selectedIndex = 0;
+      self.state.profileId = select.value;
+      self.state.emit('profile');
       self.message('Импортировано synthetic fixtures: ' + data.profiles.length + '.');
       return data;
     }).catch(function (error) { self.error(error); throw error; });
@@ -801,9 +902,7 @@
 
   TemplateBuilderApp.prototype.goToPage = function (index) {
     if (!this.viewer || !this.viewer.pages.length) return Promise.resolve();
-    this.state.pageIndex = Math.max(0, Math.min(this.viewer.pages.length - 1, Number(index)));
-    this.state.emit('page');
-    return this.viewer.setPage(this.state.pageIndex);
+    return this.viewer.setPage(index);
   };
 
   TemplateBuilderApp.prototype._syncViewerReadouts = function () {
