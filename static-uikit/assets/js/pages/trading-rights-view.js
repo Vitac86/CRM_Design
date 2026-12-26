@@ -73,7 +73,7 @@
     function status(row, p) {
       const key = state(row);
       if (key !== 'change') return badge(labels[key], tones[key]);
-      if (p.lock) return badge('Блокировка UID', 'danger');
+      if (p.lock && !row.locked) return badge('Блокировка UID', 'danger');
       if (p.expired.length) return badge('Снять код', 'danger');
       if (p.ops.length > 1) return badge('К обновлению', 'info');
       if (p.end !== row.actualTerm) {
@@ -138,7 +138,7 @@
         const reason = g.manual ? 'Добавлен вручную' : g.corp ? 'Представитель' : 'Личный доступ';
         const summary = reason + (g.corp ? ' · Доверенность до ' + g.term + ' включительно' : ' · Срок доступа берётся из QUIK');
         const actions = line(hint(gone ? (present ? 'Снять этот код' : 'Код снят') : present ? 'Код есть в QUIK' : 'Кода в QUIK нет'));
-        if (!row.locked && !gone) actions.append(button('edit', g.review ? 'Проверить основание' : 'Изменить в CRM', index, 'link'));
+        if (model.editable(row, g)) actions.append(button('edit', g.review ? 'Проверить основание' : 'Изменить в CRM', index, 'link'));
         const entry = node('div', 'crm-quik-contract',
           line(node('strong', '', g.code + ' · ' + g.contract), badge(text, g.review || gone ? 'warning' : present ? 'success' : 'muted')),
           summary, actions);
@@ -152,12 +152,14 @@
 
     function details(row) {
       const header = line(node('h3', '', 'Профиль клиента'));
-      if (!row.locked && !invalid(row.base)) header.append(button('edit', 'Изменить в CRM', 0, 'link'));
+      if (model.editable(row, row.base)) header.append(button('edit', 'Изменить в CRM', 0, 'link'));
       const panel = node('div', 'crm-quik-section', header, facts([
-        ['Пользователь', row.person], ['Вид доступа', profile(row)], ['Договор', row.contract],
-        ['Клиентский код', row.code], ['Квалификация', row.qual === 'Квал' ? 'Квалифицированный' : 'Неквалифицированный'],
+        ['Пользователь', row.person], ['Вид доступа', profile(row)], ['Договор профиля', row.contract],
+        ['Код профиля', row.code], ['Основание профиля', model.basisStatus(row.base)], ['Коды в QUIK', list(row.actualCodes)],
+        ['Квалификация', row.qual === 'Квал' ? 'Квалифицированный' : 'Неквалифицированный'],
         ['Риск', row.risk], ['Терминалы', row.mode], ['Срок QUIK', row.actualTerm]
-      ]), note('После изменения данных CRM проверьте и подтвердите обновление прав отдельно.'));
+      ]), note('Действующие основания в CRM · ' + model.activeAgreements(row)),
+      hint('После изменения данных CRM проверьте и подтвердите обновление прав отдельно.'));
       if (row.code === 'INV-1011') {
         const link = node('a', 'crm-link', 'Открыть торговый профиль');
         link.href = 'trading-card.html';

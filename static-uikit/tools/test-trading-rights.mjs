@@ -109,12 +109,16 @@ test('A stale preview, another UID, or an unexpected grant cannot overwrite righ
   assert.equal(apply(row, preview), true);
   assert.equal(row.actualRoles, '57, 58');
   const other = get('QD-1011');
+  const previous = plan(other);
   other.grants.push(extraGrant('ADD-1011', '31.12.2027'));
   other.actualCodes.push('ADD-1011');
   assert.ok(plan(other).hold.length);
   other.base.reason = 'revoked';
+  assert.equal(apply(other, previous), false);
+  other.actualCodes.push('UNKNOWN');
   assert.equal(plan(other).ops.length, 0);
   assert.equal(apply(other, plan(other)), false);
+  other.actualCodes.pop();
   assert.deepEqual([...other.actualCodes], ['INV-1011', 'ADD-1011']);
 });
 
@@ -140,8 +144,8 @@ test('Inconsistent status, unknown codes, unexpected roles and invalid dates req
   }
 });
 
-test('Manual grant is scoped to the UID, cannot be duplicated and warns about skipped revocations', () => {
-  const { get, availableGrant, attachGrant, editGrant, plan } = fixture();
+test('A shared deadline does not prevent removal of a confirmed revoked code', () => {
+  const { get, availableGrant, attachGrant, editGrant, plan, apply, state } = fixture();
   const desktop = get('QD-1011');
   const mobile = get('QM-1011');
   const grant = availableGrant(desktop);
@@ -152,10 +156,66 @@ test('Manual grant is scoped to the UID, cannot be duplicated and warns about sk
   assert.equal(attachGrant(desktop, grant), false);
   assert.equal(desktop.actualTerm, '31.12.2026');
   assert.equal(editGrant(desktop, desktop.base, { reason: 'revoked' }), true);
-  const held = plan(desktop);
-  assert.equal(held.ops.length, 0);
-  assert.match(held.hold.join(' '), /INV-1011.*отозвана/);
+  const removal = plan(desktop);
+  assert.equal(removal.ops.length, 1);
+  assert.equal(removal.ops[0][0], 'Коды');
+  assert.match(removal.reason.join(' '), /INV-1011.*отозвана/);
+  assert.ok(apply(desktop, removal));
+  assert.deepEqual([...desktop.actualCodes], ['ADD-1011']);
+  assert.equal(desktop.actualTerm, '31.12.2026');
+  assert.equal(desktop.locked, false);
+  assert.equal(state(desktop), 'review');
+  assert.equal(apply(desktop, plan(desktop)), false);
   assert.deepEqual([...plan(mobile).targetCodes], ['ADD-1011']);
+});
+
+test('Closed codes can be removed from a blocked UID without restoring any other right', () => {
+  const { get, plan, apply } = fixture();
+  const row = get('QD-1011');
+  row.locked = true;
+  row.actualRoles = '';
+  row.base.reason = 'closed';
+  const removal = plan(row);
+  assert.equal(removal.ops.length, 1);
+  assert.equal(removal.ops[0][0], 'Коды');
+  assert.ok(apply(row, removal));
+  assert.ok(row.locked);
+  assert.deepEqual([...row.actualCodes], []);
+  assert.equal(row.actualRoles, '');
+  assert.equal(row.actualUP, '59 · UP_FAKE');
+  assert.equal(plan(row).ops.length, 0);
+});
+
+test('After revocation the profile and the remaining manual agreement are distinct', () => {
+  const { get, plan, apply, editGrant, basisStatus, activeAgreements, state } = fixture();
+  const row = get('QM-1011');
+  assert.ok(editGrant(row, row.base, { reason: 'revoked' }));
+  assert.ok(apply(row, plan(row)));
+  assert.equal(basisStatus(row.base), 'Доверенность отозвана');
+  assert.match(activeAgreements(row), /^ADD-1011.*BR-D\/1011.*31.12.2027/);
+  assert.doesNotMatch(activeAgreements(row), /INV-1011/);
+  assert.ok(editGrant(row, row.grants[1], { reason: 'active', term: '30.06.2027' }));
+  assert.equal(state(row), 'review');
+  assert.match(plan(row).hold.join(' '), /ADD-1011.*30.06.2027/);
+  assert.equal(plan(row).ops.length, 0);
+  assert.equal(row.actualTerm, '31.12.2027');
+});
+
+test('An incorrect date can be fixed before submission without reactivating revoked access', () => {
+  const { get, plan, apply, editGrant, editable } = fixture();
+  const row = get('QD-1011');
+  const editDate = term => editGrant(row, row.base, { reason: 'active', term });
+  assert.ok(editDate('25.12.2026'));
+  const stale = plan(row);
+  assert.ok(stale.lock);
+  assert.ok(editDate('31.12.2026'));
+  assert.equal(apply(row, stale), false);
+  assert.equal(plan(row).ops.length, 0);
+  assert.ok(editGrant(row, row.base, { reason: 'revoked' }));
+  assert.equal(editable(row, row.base), false);
+  assert.equal(editDate('31.12.2027'), false);
+  assert.ok(apply(row, plan(row)));
+  assert.ok(row.locked);
 });
 
 test('CRM edits reject invalid dates and unrelated grants, and require a separate QUIK confirmation', () => {

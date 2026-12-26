@@ -75,19 +75,25 @@
   }
 
   function refreshRegistry() {
+    let changed = false;
     registry.forEach(tr => {
       const row = model.rows.find(user => user.code === tr.dataset.id);
       if (!row) return;
       const g = row.base;
       const invalid = model.invalid(g);
       const status = cell(tr, 'status').querySelector('.crm-badge');
-      if (g.corp) cell(tr, 'expiry').textContent = g.term;
-      if (status) {
+      if (g.corp && cell(tr, 'expiry').textContent.trim() !== g.term) {
+        cell(tr, 'expiry').textContent = g.term;
+        changed = true;
+      }
+      if (status && status.textContent.trim() !== (invalid || g.status)) {
+        changed = true;
         status.textContent = invalid || g.status;
         status.className = 'crm-badge ' + (invalid || g.status === 'Истёк' ? 'warning' : 'success');
         status.dataset.status = invalid || g.status === 'Истёк' ? 'expired' : 'active';
       }
     });
+    if (changed) find('.crm-registry-filters').dispatchEvent(new Event('crm:registry-updated', { bubbles: true }));
   }
 
   function journal(row, action, text, scope) {
@@ -114,7 +120,8 @@
   }
 
   function drawCard(rows = visible()) {
-    const next = rows.find(row => row !== selected);
+    // When the current UID has left the queue, resume at the first outstanding row.
+    const next = rows[rows.indexOf(selected) + 1];
     workspace.classList.toggle('is-detail', mobileDetail && !!selected);
     view.renderRecord(record, selected, tab, events, result, next);
   }
@@ -295,8 +302,9 @@
         return;
       }
       for (const { row, p } of changes) {
+        const blocking = p.lock && !row.locked;
         if (!model.apply(row, p)) continue;
-        if (p.lock) journal(row, 'Блокировка подтверждена', 'Действующих кодов не осталось.');
+        if (blocking) journal(row, 'Блокировка подтверждена', 'Действующих кодов не осталось.');
         journal(row, 'Обновлены права', description(p));
       }
       scope.forEach(row => { row.checked = now(); });
@@ -371,7 +379,7 @@
   }
 
   function edit(row, grant) {
-    if (row.locked || model.invalid(grant)) return;
+    if (!model.editable(row, grant)) return;
     const group = model.linked(grant);
     const choices = [['active', grant.corp ? 'Доверенность подтверждена' : 'Договор действует']];
     if (grant.review) choices.unshift(['', 'Уточните статус в источнике']);
@@ -397,7 +405,7 @@
         reason: basis.value, term: term.value.split('-').reverse().join('.'), resident: resident.value === '1'
       })) return;
       group.forEach(user => {
-        const after = model.invalid(grant) || (grant.corp ? grant.term : model.profile(user));
+        const after = grant.reason === 'active' ? (grant.corp ? grant.term : model.profile(user)) : model.invalid(grant);
         if (after !== old) journal(user, 'Изменены данные CRM', grant.code + ' · ' + old + ' → ' + after);
         user.checked = now();
       });
@@ -415,10 +423,11 @@
   }
 
   function exportRows() {
-    const data = [['Клиент', 'Код', 'UID', 'Логин', 'Договор', 'Срок QUIK', 'Срок по основанию',
-      'Статус сверки', 'Предлагаемые изменения']];
-    visible().forEach(row => data.push([row.name, row.code, row.uid, row.login, row.contract, row.actualTerm,
-      row.corp ? row.base.term : '', model.labels[model.state(row)], description(model.plan(row))]));
+    const data = [['Клиент', 'Код профиля', 'UID', 'Логин', 'Договор профиля', 'Основание профиля',
+      'Коды в QUIK', 'Срок QUIK', 'Действующие основания в CRM', 'Статус сверки', 'Предлагаемые изменения']];
+    visible().forEach(row => data.push([row.name, row.code, row.uid, row.login, row.contract, model.basisStatus(row.base),
+      model.list(row.actualCodes), row.actualTerm, model.activeAgreements(row),
+      model.labels[model.state(row)], description(model.plan(row))]));
     const csv = data.map(fields => fields.map(x => '"' + x.replace(/"/g, '""') + '"').join(';')).join('\r\n');
     const link = node('a');
     link.href = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }));

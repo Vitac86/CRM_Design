@@ -82,6 +82,13 @@
 
   const active = g => !g.review && !invalid(g) && Number.isFinite(rem(g.term));
   const extra = r => r.grants.filter(g => g.manual && r.actualCodes.includes(g.code));
+  // A mistyped expiry can be corrected while the code is still assigned.
+  // Restoring access after removal or revocation is a separate workflow.
+  const editable = (row, g) => !row.locked && row.grants.includes(g) && g.reason === 'active' &&
+    (!invalid(g) || row.actualCodes.includes(g.code));
+  const basisStatus = g => g.review ? 'На проверку' : invalid(g) || 'Действует';
+  const activeAgreements = row => row.grants.filter(active).map(g =>
+    g.code + ' · ' + g.contract + (g.corp ? ' до ' + g.term : '')).join(', ') || 'Нет';
 
   function plan(row) {
     const known = new Set(row.grants.map(g => g.code));
@@ -113,28 +120,41 @@
       }
       return result;
     }
-    if (row.locked || hold.length) return skip();
+    if (hold.length) return skip();
 
     // An extra contract is linked manually. Its expiry does not authorize
     // extending the whole UID or restoring another manual assignment.
     if (valid.some(g => g.manual && !row.actualCodes.includes(g.code))) {
       hold.push('Проверьте ручное назначение кода договора.');
     }
-    if (multi && valid.some(g => g.corp && rem(g.term) > rem(row.actualTerm))) {
-      hold.push('Общий срок UID закончится раньше полномочий по одному из договоров. Проверьте его отдельно.');
-    }
     if (multi && valid.length && row.actualRoles !== roles(row)) {
       hold.push('Проверьте роли по каждому коду отдельно.');
     }
     if (hold.length) return skip();
 
+    // An unresolved common deadline must not keep a confirmed revoked code alive.
+    // The only permitted change in that case (or on a blocked UID) is removal.
+    let termReview = '';
+    if (multi && valid.some(g => g.corp && rem(g.term) > rem(row.actualTerm))) {
+      termReview = 'Общий срок UID закончится раньше полномочий по одному из договоров. Проверьте его отдельно.';
+    } else if (valid.length === 1 && valid[0].manual && valid[0].term !== row.actualTerm) {
+      termReview = 'Проверьте срок UID. Доверенность по коду ' + valid[0].code + ' действует до ' + valid[0].term + '.';
+    }
+    if (termReview && !expired.length) {
+      hold.push(termReview);
+      return result;
+    }
+    if (row.locked && !expired.length) return result;
+    const removeOnly = row.locked || !!termReview;
     result.expired = expired.map(g => ({ ...g }));
     const remaining = row.actualCodes.filter(code => !expired.some(g => g.code === code));
-    for (const grant of valid) {
-      if (!remaining.includes(grant.code)) remaining.push(grant.code);
+    if (!removeOnly) {
+      for (const grant of valid) {
+        if (!remaining.includes(grant.code)) remaining.push(grant.code);
+      }
     }
     result.targetCodes = remaining;
-    if (!remaining.length && !valid.length && row.grants.some(invalid)) {
+    if (!row.locked && !remaining.length && row.grants.some(invalid)) {
       result.lock = true;
       reason.push('Сначала заблокировать UID. Только после подтверждения снять оставшиеся коды.');
       ops.push(['Доступ', 'Открыт', 'Блокировка']);
@@ -143,7 +163,9 @@
       reason.push(expired.map(g => g.code + ' — ' + invalid(g).toLowerCase()).join('. ') + '.' +
         (remaining.length ? ' Сохранить ' + list(remaining) + '.' : ''));
     }
-    if (valid.length === 1 && !valid[0].manual) {
+    if (termReview) reason.push('Срок UID сохранится. ' + termReview);
+    if (row.locked) reason.push('Блокировка сохраняется.');
+    if (!removeOnly && valid.length === 1 && !valid[0].manual) {
       const grant = valid[0];
       result.targetRoles = roles(row);
       if (grant.corp) result.end = grant.term;
@@ -222,7 +244,7 @@
     }
 
     function editGrant(row, grant, { reason, term, resident }) {
-      if (!rows.includes(row) || row.locked || !row.grants.includes(grant) || invalid(grant)) return false;
+      if (!rows.includes(row) || !editable(row, grant)) return false;
       if (!['active', 'closed', 'revoked'].includes(reason) || (!grant.corp && reason === 'revoked')) return false;
       if (reason === 'active') {
         if (grant.corp) {
@@ -255,7 +277,7 @@
     }
     return {
       rows, plan, apply, linked, availableGrant, attachGrant, editGrant,
-      invalid, active, roles, profile, extraGrant, deadlines, soon, firstDate,
+      invalid, active, editable, basisStatus, activeAgreements, roles, profile, extraGrant, deadlines, soon, firstDate,
       rem, byDate, rank, state, matches, labels, rightsUP, TODAY, list, extra
     };
   }
