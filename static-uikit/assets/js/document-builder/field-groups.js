@@ -159,5 +159,6 @@
     });
   };
 
-  ns.fieldGroups = { Toolbar: Toolbar, apply: apply, preview: preview };
+  ns.fieldGroups = { Toolbar: Toolbar, apply: apply, preview: preview,
+    actions: actions, align: align, distribute: distribute };
 }(typeof window !== 'undefined' ? window : this));

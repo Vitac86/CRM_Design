@@ -1,45 +1,20 @@
-# Browser-only PDF template builder
+# DOC Wizard · PDF template editor
 
-`tools/document-template-builder.html` is a developer tool for placing dynamic
-text and checkbox overlays on a prepared PDF. It does not edit legal/static PDF
-content and is not linked from the production CRM navigation.
+[Запуск и работа в редакторе](doc-wizard.md) · [Интерфейс](../tools/document-template-builder.html)
 
-## Start safely
+The single interactive application uses the DOC Wizard manager UI. Launch
+`DOC Wizard.cmd` or run `node tools/document-manager-server.cjs` from
+`static-uikit`. The server binds to loopback and stores local drafts.
+For the current UI, use `python tools/qa/run_document_manager_qa.py`.
 
-The builder requires HTTP because PDF.js workers, `fetch()`, fonts, and committed
-PDFs are origin-scoped browser resources. Opening it with `file://` shows:
+## Legacy project format and regression fixtures
 
-> Конструктор должен быть открыт через локальный HTTP-сервер.
-
-Run `static-uikit/start-template-builder.cmd`. The launcher:
-
-- asks Windows for an available loopback port;
-- starts `python -m http.server` bound only to `127.0.0.1`;
-- records the exact PID, URL, port, and stop command under `%TEMP%`;
-- opens `/tools/document-template-builder.html`;
-- never terminates an existing Python, Chrome, console, or other process.
-
-Before stopping a server from a saved launch record, verify that the PID still
-belongs to the expected loopback `http.server` command. This prevents a stale
-record from stopping an unrelated process after Windows reuses a PID:
-
-```powershell
-$builderServerPid = <recorded-pid>
-$builderPort = <recorded-port>
-$builderRoot = 'P:\Kolosov\CRM_Design\static-uikit'
-$server = Get-CimInstance Win32_Process -Filter "ProcessId = $builderServerPid"
-$expected = "-m http.server $builderPort --bind 127.0.0.1 --directory $builderRoot"
-if (-not $server -or $server.Name -notlike 'python*.exe' -or $server.CommandLine -notlike "*$expected*") {
-  throw 'The recorded PID is not the expected Template Builder server.'
-}
-Stop-Process -Id $builderServerPid
-```
-
-The launcher and its record never execute a stop command automatically; they do
-not terminate by image name and do not consume old PID records.
-
-The local HTTP process serves committed files only. There is no upload endpoint,
-telemetry, analytics, CDN, external font, external API, or backend PDF service.
+The notes below describe the earlier inspector, file formats and test
+scenarios. They are retained for interpreting older projects and maintaining
+the compatibility suite. Historical controls and keyboard shortcuts below
+refer to the isolated DOM fixture under QA. They are not user instructions
+for the current release. The fixture has no launcher and is excluded from
+the portable distribution.
 
 ## Existing-template workflow
 

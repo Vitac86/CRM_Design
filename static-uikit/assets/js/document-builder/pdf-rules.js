@@ -52,7 +52,7 @@
     var ops = pdfjs.OPS;
     var lines = { x: [], y: [] };
     var stack = [];
-    var state = { matrix: [1, 0, 0, -1, 0, page.height], width: 1, stroke: true, fill: true };
+    var state = { matrix: page.displayMatrix || [1, 0, 0, -1, 0, page.height], width: 1, stroke: true, fill: true };
 
     function add(axis, value, a, b) {
       var from = Math.max(0, Math.min(a, b));

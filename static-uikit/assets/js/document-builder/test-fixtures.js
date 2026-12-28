@@ -125,12 +125,21 @@
 
     if (path.indexOf('umi.') === 0) {
       var info = ns.sourceCatalog.infoFor(path);
+      if (!info.sourceType && key.indexOf('.') === -1) {
+        // id_v_lk is numeric for individuals and text for companies.
+        var scope = global.CRMDocumentEngine.umiAdapter.structureForSubject(profile.kind);
+        if (scope) info = ns.sourceCatalog.infoFor('umi.' + scope + '.' + key);
+      }
       if (info.sourceType === 'Кнопка-флажок') return !!profile.maximumChecks;
+      if (info.sourceType === 'Число') return 17;
+      if (/\.birthday$/.test(path)) return '1988-03-15';
       if (info.sourceType === 'Дата') return '2026-07-29';
       if (/bo_num|nomer_dogovora/.test(key)) return long ? 'TEST-2026/0000000017' : 'TEST-17';
     }
 
     // ── Fixed-shape values: never lengthened ────────────────────────────────
+    if (path === 'extra.extra-residence-permit-from') return '2025-01-15';
+    if (path === 'extra.extra-residence-permit-to') return '2027-01-15';
     if (/expiry|expire|validity|valid-until|deadline/i.test(key)) return '2027-12-31';
     // Keep the depository date distinct from the document/brokerage dates.
     // Otherwise a map accidentally wired to the generic date still looks right

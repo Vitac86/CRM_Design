@@ -18,10 +18,189 @@
 </head>
 <body>
   <h1>Document Template Builder · automated browser QA</h1>
-  <p>Runs against the actual builder, local PDF.js worker, production renderer and all committed maps.</p>
+  <p>Schema, validation, legacy project compatibility and rendering. Run run_document_manager_qa.py for the user interface.</p>
   <div id="summary">Starting…</div>
   <table><thead><tr><th>#</th><th>Test</th><th>Result</th><th>Details</th></tr></thead><tbody id="results"></tbody></table>
   <pre id="qa-output"></pre>
+  <!-- DOM fixture for the pre-migration inspector and project compatibility tests.
+       Only the test suite mounts it. There is no separate editor page. -->
+  <template id="builder-fixture">
+    <link rel="stylesheet" href="../assets/css/crm-static.bundle.css"/>
+    <link rel="stylesheet" href="qa/fixtures/document-builder/document-template-builder.css"/>
+    <div class="dtb-protocol-blocker" id="dtb-protocol-blocker" hidden role="alert">
+    <div>
+      <h1>Нужен локальный HTTP-сервер</h1>
+      <p>Конструктор должен быть открыт через локальный HTTP-сервер.</p>
+      <p>Запустите <code>static-uikit/start-template-builder.cmd</code>.</p>
+    </div>
+  </div>
+
+  <main class="dtb-app" id="dtb-app">
+    <header class="dtb-toolbar">
+      <div class="dtb-brand">
+        <span class="dtb-brand-mark">PDF</span>
+        <div><strong>Template Builder</strong><small>dynamic overlay mapping</small></div>
+      </div>
+      <div class="dtb-toolbar-group" aria-label="Проект">
+        <button class="dtb-button" type="button" id="dtb-new-project">Новый шаблон</button>
+        <button class="dtb-button" type="button" id="dtb-import-project">Импорт проекта</button>
+        <button class="dtb-button" type="button" id="dtb-save-draft">Сохранить черновик</button>
+        <button class="dtb-button" type="button" id="dtb-clear-draft">Очистить черновик</button>
+      </div>
+      <div class="dtb-toolbar-group dtb-toolbar-main-actions">
+        <button class="dtb-button" type="button" id="dtb-undo" title="Ctrl+Z">Undo</button>
+        <button class="dtb-button" type="button" id="dtb-redo" title="Ctrl+Shift+Z / Ctrl+Y">Redo</button>
+        <button class="dtb-button is-primary" type="button" id="dtb-preview-pdf">Сформировать тестовый PDF</button>
+        <button class="dtb-button" type="button" id="dtb-validate">Проверить</button>
+        <button class="dtb-button" type="button" id="dtb-export-project">Экспорт проекта</button>
+      </div>
+      <div class="dtb-local-indicator" title="Только файлы текущего origin">Локальный режим — данные и документы не отправляются на сервер.</div>
+    </header>
+
+    <div class="dtb-workspace">
+      <aside class="dtb-left-panel" aria-label="Проект и страницы">
+        <section class="dtb-panel-section">
+          <h2>Existing templates <span class="dtb-count" id="dtb-catalog-count">0</span></h2>
+          <label class="dtb-label" for="dtb-existing-template">Committed overlay map</label>
+          <select class="dtb-control" id="dtb-existing-template"><option value="">Выберите документ…</option></select>
+          <p class="dtb-help" id="dtb-catalog-status">Каталог загружается…</p>
+        </section>
+
+        <section class="dtb-panel-section">
+          <h2>Project</h2>
+          <label class="dtb-label">Template ID<input class="dtb-control" id="dtb-meta-id" type="text"/></label>
+          <p class="dtb-identifier-warning" id="dtb-meta-id-warning" hidden>Идентификатор существующей переменной используется production-формами и не может быть изменён.</p>
+          <label class="dtb-label">Название<input class="dtb-control" id="dtb-meta-title" type="text"/></label>
+          <label class="dtb-label">Описание<textarea class="dtb-control" id="dtb-meta-description" rows="2"></textarea></label>
+          <label class="dtb-label">Категория<input class="dtb-control" id="dtb-meta-category" type="text"/></label>
+          <div class="dtb-inline-checks">
+            <label><input id="dtb-applies-individual" type="checkbox"/> ФЛ</label>
+            <label><input id="dtb-applies-company" type="checkbox"/> ЮЛ</label>
+          </div>
+          <label class="dtb-label">Ожидаемо страниц<input class="dtb-control" id="dtb-meta-pages" type="number" min="1" step="1"/></label>
+          <label class="dtb-label">Имя результата<input class="dtb-control" id="dtb-meta-output" type="text"/></label>
+          <label class="dtb-label">QA status
+            <select class="dtb-control" id="dtb-qa-status">
+              <option>Draft</option><option>Mapped</option><option>Automatic validation passed</option>
+              <option>Visual review passed</option><option>Approved</option><option>Published</option>
+            </select>
+          </label>
+          <div class="dtb-hash" id="dtb-pdf-hash">SHA-256: —</div>
+          <button class="dtb-button dtb-full" type="button" id="dtb-select-new-pdf">Выбрать PDF для нового шаблона</button>
+          <button class="dtb-button dtb-full" type="button" id="dtb-replace-pdf">Заменить базовый PDF</button>
+        </section>
+
+        <section class="dtb-panel-section dtb-pages-section">
+          <h2>Pages</h2>
+          <div id="dtb-page-list" class="dtb-page-list"></div>
+        </section>
+
+        <section class="dtb-panel-section dtb-fields-section">
+          <h2>Fields <span class="dtb-count" id="dtb-field-count">0</span></h2>
+          <input class="dtb-control" id="dtb-field-filter" type="search" placeholder="ID или source"/>
+          <div id="dtb-field-list" class="dtb-field-list"></div>
+        </section>
+
+        <section class="dtb-panel-section dtb-word-flow-section">
+          <h2>Word-flow blocks <span class="dtb-count" id="dtb-word-flow-count">0</span></h2>
+          <p class="dtb-help">Static wording и ссылки на существующие business fields переносятся как один Word-подобный блок. ID и source полей не изменяются.</p>
+          <button class="dtb-button dtb-full" type="button" id="dtb-create-word-flow">Создать Word-подобный блок заполнения</button>
+          <div id="dtb-word-flow-list" class="dtb-word-flow-list"></div>
+        </section>
+      </aside>
+
+      <section class="dtb-canvas-panel" aria-label="PDF canvas">
+        <div class="dtb-canvas-toolbar">
+          <div class="dtb-tool-group" role="toolbar" aria-label="Инструменты">
+            <button class="dtb-tool is-active" data-tool="select" type="button" title="Shift + щелчок добавляет поле в группу">Выбор</button>
+            <button class="dtb-tool" data-tool="pan" type="button">Панорама</button>
+            <button class="dtb-tool" data-tool="text" type="button">Текст</button>
+            <button class="dtb-tool" data-tool="multiline" type="button">Многострочное</button>
+            <button class="dtb-tool" data-tool="check" type="button">Флажок</button>
+            <button class="dtb-tool" data-tool="static" type="button">Надпись</button>
+          </div>
+          <div class="dtb-tool-group">
+            <button class="dtb-tool" type="button" id="dtb-prev-page" aria-label="Предыдущая страница">←</button>
+            <span id="dtb-page-readout">— / —</span>
+            <button class="dtb-tool" type="button" id="dtb-next-page" aria-label="Следующая страница">→</button>
+            <button class="dtb-tool" type="button" id="dtb-zoom-out">−</button>
+            <span id="dtb-zoom-readout">100%</span>
+            <button class="dtb-tool" type="button" id="dtb-zoom-in">+</button>
+            <button class="dtb-tool" type="button" id="dtb-fit-width">По ширине</button>
+            <button class="dtb-tool" type="button" id="dtb-fit-page">Страница</button>
+          </div>
+          <div class="dtb-tool-group dtb-options">
+            <label title="Привязка к краям, центрам и строкам текста"><input id="dtb-snap" type="checkbox" checked/> Магнит</label>
+            <span class="dtb-snap-hint"><kbd>Alt</kbd> без привязки</span>
+            <label title="Привязка к линиям и границам ячеек PDF"><input id="dtb-rules" type="checkbox" checked/> Линии PDF</label>
+            <label><input id="dtb-mm" type="checkbox"/> мм</label>
+            <label><input id="dtb-outlines" type="checkbox" checked/> Рамки</label>
+            <label title="Показывать названия всех полей"><input id="dtb-labels" type="checkbox"/> Все подписи</label>
+            <label title="Подсветить пересечения и выход за границы"><input id="dtb-conflicts" type="checkbox" checked/> Конфликты <span id="dtb-conflict-count"></span></label>
+            <span class="dtb-snap-hint"><kbd>Shift</kbd> + щелчок для группы</span>
+          </div>
+          <div id="dtb-group-tools" class="dtb-tool-group" role="group" aria-label="Выравнивание полей" hidden></div>
+        </div>
+        <div class="dtb-canvas-status">
+          <span id="dtb-pdf-status">PDF не открыт</span>
+          <span id="dtb-placement-status">Разметка · для проверки печати сформируйте PDF</span>
+          <span id="dtb-coordinate-readout">x — · y —</span>
+        </div>
+        <div class="dtb-canvas-scroll" id="dtb-canvas-scroll">
+          <div class="dtb-page-stage" id="dtb-page-stage">
+            <canvas id="dtb-pdf-canvas"></canvas>
+            <svg id="dtb-overlay" tabindex="-1" class="dtb-overlay" aria-label="Редактор overlay-полей"></svg>
+          </div>
+        </div>
+      </section>
+
+      <aside class="dtb-right-panel" aria-label="Настройки поля">
+        <div id="dtb-inspector" class="dtb-inspector"></div>
+        <div id="dtb-word-flow-editor" class="dtb-inspector" hidden></div>
+      </aside>
+    </div>
+
+    <section class="dtb-bottom-panel" id="dtb-bottom-panel">
+      <div class="dtb-bottom-toolbar">
+        <label>Test profile <select class="dtb-control" id="dtb-profile"></select></label>
+        <input class="dtb-control" id="dtb-payload-filter" type="search" placeholder="Поиск тестовых данных" aria-label="Поиск по всем тестовым данным"/>
+        <button class="dtb-button" type="button" id="dtb-run-all">Запустить все тестовые профили</button>
+        <button class="dtb-button" type="button" id="dtb-import-fixtures">Импорт fixtures</button>
+        <button class="dtb-button" type="button" id="dtb-toggle-preview">Final PDF</button>
+        <span id="dtb-validation-summary">Проверка не запускалась</span>
+      </div>
+      <div class="dtb-bottom-content">
+        <div class="dtb-payload-editor">
+          <label class="dtb-payload-scope"><input type="checkbox" id="dtb-payload-all"/> Все тестовые значения</label>
+          <div id="dtb-payload-editor"></div>
+        </div>
+        <div class="dtb-validation-results">
+          <div id="dtb-issues" class="dtb-issues"></div>
+          <div id="dtb-fit-table" class="dtb-fit-table"></div>
+        </div>
+        <div class="dtb-export-panel">
+          <h3>Review exports</h3>
+          <button class="dtb-button" id="dtb-export-map" type="button">Production field map JS</button>
+          <button class="dtb-button" id="dtb-export-registry" type="button">Registry fragment</button>
+          <button class="dtb-button" id="dtb-export-fixtures" type="button">Fixtures JSON</button>
+          <button class="dtb-button" id="dtb-export-qa" type="button">QA report</button>
+          <a class="dtb-button is-disabled" id="dtb-download-preview" download>Generated PDF</a>
+        </div>
+      </div>
+      <div class="dtb-final-preview" id="dtb-final-preview" hidden>
+        <iframe id="dtb-final-frame" title="Финальный PDF preview"></iframe>
+      </div>
+    </section>
+  </main>
+
+  <div class="dtb-toast" id="dtb-toast" hidden role="status"></div>
+  <datalist id="dtb-source-options"></datalist>
+  <datalist id="dtb-word-flow-field-options"></datalist>
+  <input id="dtb-new-pdf-input" type="file" accept="application/pdf,.pdf" hidden/>
+  <input id="dtb-replace-pdf-input" type="file" accept="application/pdf,.pdf" hidden/>
+  <input id="dtb-project-input" type="file" accept="application/json,.json,.builder.json" hidden/>
+  <input id="dtb-fixtures-input" type="file" accept="application/json,.json" hidden/>
+  </template>
   <iframe id="builder" src="document-template-builder.html?embeddedQa=1" title="Builder under test"></iframe>
   <script>
   (function () {
@@ -1937,6 +2116,13 @@
       assert(series && series.paths.some(function (item) { return item.path === 'umi.phys.pass_series'; }));
       equal(series.paths.find(function (item) { return item.path === 'field.client-passport-series'; }).uses, 2);
       equal(catalog.choices(sources, 'all', 'umi.phys.pass_series')[0].primary.path, 'umi.phys.pass_series');
+      var names = catalog.choices(sources, 'all', '').filter(function (g) {
+        return g.paths.some(function (s) { return s.path === 'subject.displayName'; });
+      });
+      equal(names.length, 1);
+      equal(names[0].primary.path, 'subject.displayName');
+      equal(names[0].paths.length, 3);
+      assert(catalog.infoFor('field.client-citizenship').groupKey !== catalog.infoFor('umi.phys.country').groupKey);
       equal(JSON.stringify(project), before);
     });
     add('UMI source filters cover the export and keep same-name fields in separate structures', function () {
@@ -2094,7 +2280,21 @@
       document.title = passed === results.length ? 'DONE · Builder QA' : 'FAILED · Builder QA';
     }
 
-    document.getElementById('builder').addEventListener('load', function () {
+    document.getElementById('builder').addEventListener('load', async function () {
+      var fixture = document.getElementById('builder-fixture');
+      var target = this.contentDocument;
+      target.body.dataset.page = 'document-template-builder';
+      target.body.replaceChildren(target.importNode(fixture.content, true));
+      for (var module of ['builder-state', 'pdf-viewer', 'field-overlay-editor',
+                          'property-inspector', 'word-flow-editor', 'builder-app']) {
+        await new Promise(function (resolve, reject) {
+          var script = target.createElement('script');
+          script.onload = resolve;
+          script.onerror = reject;
+          script.src = 'qa/fixtures/document-builder/' + module + '.js';
+          target.body.appendChild(script);
+        });
+      }
       frame = this.contentWindow;
       ns = frame.CRMDocumentBuilder;
       if (!ns || !ns.app) { document.getElementById('summary').textContent = 'Builder did not initialize.'; return; }

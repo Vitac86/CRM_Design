@@ -162,13 +162,13 @@
     return result;
   };
 
-  Placement.prototype.draw = function (start, end, tool, snap) {
+  Placement.prototype.draw = function (start, end, tool, snap, defaultBaseline) {
     var self = this;
     this.guides = [];
     var check = tool === 'check';
     var lift = check ? ns.schema.checkboxBaseline({ boxSize: 0 }, 0) : 0;
     var maxY = this.page.height - lift;
-    var baselineOffset = ns.schema.policy().preferredFontSize * 0.891;
+    var baselineOffset = defaultBaseline == null ? ns.schema.policy().preferredFontSize * 0.891 : defaultBaseline;
     function corner(point, isTop) {
       var x = clamp(point.left, 0, self.page.width), y = clamp(point.top, 0, maxY);
       if (snap) {

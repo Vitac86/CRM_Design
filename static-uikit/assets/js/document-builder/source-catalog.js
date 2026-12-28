@@ -19,6 +19,7 @@
     'field.client-full-name': 'ФИО / наименование клиента',
     'field.client-inn': 'ИНН клиента',
     'field.client-code': 'Код клиента',
+    'field.client-citizenship': 'Гражданство клиента',
     'field.client-passport-series': 'Серия документа',
     'field.client-passport-number': 'Номер документа',
     'field.client-passport-issue-date': 'Дата выдачи документа',
@@ -108,8 +109,20 @@
       // choice. A single-structure shorthand can be shown with its exact path.
       if (variants && variants.length === 1) target = variants[0].source;
       var definition = exact[target];
+      // Shared subject names retain their own paths. The input type is
+      // unambiguous when every possible subject uses the same UMI type.
+      var sourceType = definition && definition.sourceType;
+      if (!sourceType && variants && variants.every(function (entry) {
+        return entry.sourceType === variants[0].sourceType;
+      })) sourceType = variants[0].sourceType;
       var key = target;
-      if (path === 'field.clientFullName') key = 'field.client-full-name';
+      // The registry defines both spellings as the same composition of the
+      // subject's name. Keep the three original payload keys selectable.
+      if (path === 'field.clientFullName' || path === 'field.client-full-name') key = 'subject.displayName';
+      // UMI 428 describes the registration address. Do not list it as an
+      // interchangeable citizenship source even though the old registry
+      // points both normalized citizenship aliases there.
+      if (path === 'subject.citizenship' || path === 'field.client-citizenship') key = 'subject.citizenship';
       var sourceKind = kindOf(path, metadata);
       index[path] = {
         path: path,
@@ -118,7 +131,7 @@
         structure: exact[path] && exact[path].structureKey,
         structureName: exact[path] && exact[path].structure,
         umiId: exact[path] && exact[path].umiId,
-        sourceType: definition && definition.sourceType,
+        sourceType: sourceType,
         category: category(path, sourceKind),
         sourceKind: sourceKind,
         registryKind: metadata && metadata.kind || null,
@@ -247,7 +260,8 @@
         var rank = source.path.toLowerCase() === exactQuery ? 10 :
           phrase && normalize(source.label) === phrase ? 9 :
           source.path === selected ? 8 : source.uses ? 6 : source.local ? 4 :
-          scope === 'common' && LABELS[source.path] ? 3 : source.structure ? 2 : 1;
+          source.path === 'subject.displayName' ? 3.5 :
+          LABELS[source.path] ? 3 : source.structure ? 2 : 1;
         if (rank > score) { score = rank; group.primary = source; }
       });
       if (group.primary) {
