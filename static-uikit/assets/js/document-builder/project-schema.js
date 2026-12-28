@@ -194,7 +194,19 @@
     return out;
   }
 
+  // The printed square is smaller than the source glyph. Use the renderer
+  // itself for the lift, offsets and implicit box size, in top-down points.
+  function checkboxBaseline(field, top) {
+    var box = global.CRMDocumentEngine.checkbox.boxRect(0, 0, field.glyphSize || 8.5, field);
+    return Number(top) + box.size + box.y;
+  }
+
   function fieldGeometry(field) {
+    if (field.type === 'check') {
+      var box = global.CRMDocumentEngine.checkbox.boxRect(Number(field.left), -Number(field.baselineTop),
+        field.glyphSize || 8.5, field);
+      return { left: box.x, top: -box.y - box.size, width: box.size, height: box.size };
+    }
     var size = Number(field.fontSize || field.glyphSize || 9);
     var top = Number.isFinite(Number(field.top))
       ? Number(field.top)
@@ -202,14 +214,51 @@
     var height = Number.isFinite(Number(field.height)) && Number(field.height) > 0
       ? Number(field.height)
       : Number(field.maxHeight || (field.multiline ? (field.lineHeight || size * 1.15) * (field.maxLines || 2) : size * 1.25));
-    return { top: top, height: height };
+    var region = field.flowRegions && field.flowRegions[0] || field;
+    return {
+      left: Number(field.left), top: top, width: Number(field.width || 0), height: height,
+      baseline: Number(field.baselineTop) - Number(region.baselineShift || 0)
+    };
+  }
+
+  // A declared first region overrides the parent in the PDF renderer. Keep
+  // both editing surfaces in sync, leaving every continuation at its own slot.
+  function geometryPatch(field, changes) {
+    var patch = Object.assign({}, changes);
+    var first = field.flowRegions && field.flowRegions[0];
+    var keys = ['page', 'left', 'baselineTop', 'width', 'baselineShift'];
+    if (patch.top != null && !('baselineTop' in patch)) {
+      var delta = Number(patch.top) - fieldGeometry(field).top;
+      patch.baselineTop = Number((Number(field.baselineTop) + delta).toFixed(6));
+    }
+    if (field.multiline && patch.height != null && !('maxHeight' in patch) &&
+        patch.height !== fieldGeometry(field).height) patch.maxHeight = patch.height;
+    if (patch.flowRegions && patch.flowRegions.length) {
+      keys.forEach(function (name) {
+        var value = patch.flowRegions[0][name];
+        if (value != null && !(name in patch)) patch[name] = value;
+      });
+    } else if (first && !('flowRegions' in patch)) {
+      keys.forEach(function (name) {
+        if (!(name in patch)) return;
+        if (!patch.flowRegions) patch.flowRegions = clone(field.flowRegions);
+        if (patch[name] == null) delete patch.flowRegions[0][name];
+        else patch.flowRegions[0][name] = patch[name];
+      });
+    }
+    if ((patch.type || field.type) === 'check') {
+      var box = fieldGeometry(Object.assign({}, field, patch));
+      patch.top = Number(box.top.toFixed(6));
+      patch.height = Number(box.height.toFixed(6));
+    }
+    return patch;
   }
 
   function addBuilderGeometry(field) {
     var copy = clone(field);
     var geometry = fieldGeometry(copy);
-    if (copy.top == null) copy.top = geometry.top;
-    if (copy.height == null) copy.height = geometry.height;
+    if (copy.top == null || copy.type === 'check') copy.top = Number(geometry.top.toFixed(6));
+    if (copy.height == null || copy.type === 'check') copy.height = Number(geometry.height.toFixed(6));
     if (copy.locked == null) copy.locked = false;
     if (!copy.reviewStatus) copy.reviewStatus = 'unreviewed';
     if (copy.anchorNote == null) copy.anchorNote = '';
@@ -429,6 +478,7 @@
         page: field.page,
         left: field.left,
         baselineTop: field.baselineTop,
+        baselineShift: field.baselineShift,
         width: field.width,
         maxLines: field.maxLines,
         lineHeight: field.lineHeight,
@@ -643,6 +693,8 @@
   Schema.clone = clone;
   Schema.findNonSerializable = findNonSerializable;
   Schema.fieldGeometry = fieldGeometry;
+  Schema.checkboxBaseline = checkboxBaseline;
+  Schema.geometryPatch = geometryPatch;
   Schema.emptyProject = emptyProject;
   Schema.fromProduction = fromProduction;
   Schema.toProduction = toProduction;

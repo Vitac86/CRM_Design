@@ -2,8 +2,9 @@
 
     python static-uikit/tools/qa/run_builder_qa.py
 
-Drives tools/document-template-builder-qa.html, which exercises the real
-builder against the real production renderer and all 18 committed maps.
+Drives tools/document-template-builder-qa.html, which exercises the legacy
+project fixtures and the shared production renderer. The current editor is
+tested by run_document_manager_qa.py.
 """
 
 from __future__ import annotations

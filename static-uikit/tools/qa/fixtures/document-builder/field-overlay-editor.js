@@ -11,7 +11,7 @@
   }
 
   function isEditingTarget(target) {
-    return !!target.closest('input, textarea, select, [contenteditable="true"]');
+    return !!(target.closest && target.closest('input, textarea, select, [contenteditable="true"]'));
   }
 
   function OverlayEditor(options) {
@@ -23,12 +23,14 @@
     // analysis run has produced them.
     this.getAssignments = options.getAssignments || function () { return null; };
     this.onCoordinates = options.onCoordinates || function () {};
+    this.onRendered = options.onRendered;
+    this.onGuides = options.onGuides || function () {};
     this.onMessage = options.onMessage || function () {};
     this.interaction = null;
-    this.previewRect = null;
     this.fieldClipboard = null;
     this.guides = [];
     this._wire();
+    this.groupTools = new ns.fieldGroups.Toolbar(this);
   }
 
   OverlayEditor.prototype._wire = function () {
@@ -36,12 +38,43 @@
     this.svg.addEventListener('pointermove', function (event) {
       var point = self._eventPoint(event);
       self.onCoordinates(point);
-      if (self.interaction) self._move(event, point);
+      if (self.interaction && self.interaction.pointerId === event.pointerId) self._move(event, point);
+      else if (!self.interaction) self._highlightCell(event.altKey ? null : point);
     });
+    this.svg.addEventListener('pointerleave', function () { self._highlightCell(null); });
     this.svg.addEventListener('pointerdown', function (event) { self._down(event); });
     this.svg.addEventListener('pointerup', function (event) { self._up(event); });
-    this.svg.addEventListener('pointercancel', function () { self.cancel(); });
+    function abort(event) {
+      if (self.interaction && self.interaction.pointerId === event.pointerId) self.cancel();
+    }
+    this.svg.addEventListener('pointercancel', abort);
+    this.svg.addEventListener('lostpointercapture', abort);
+    global.addEventListener('blur', function () { if (self.interaction) self.cancel(); });
     global.addEventListener('keydown', function (event) { self._key(event); });
+    global.addEventListener('keyup', function (event) {
+      if (event.key === 'Alt' && self.interaction) self._move(event, self.interaction.current);
+    });
+  };
+
+  // Preview a detected cell without creating a field or changing the PDF.
+  OverlayEditor.prototype._highlightCell = function (point) {
+    var hit;
+    if (point && this.state.snapping && this.state.rules !== false &&
+        ['text', 'multiline', 'static', 'check'].indexOf(this.state.tool) !== -1) {
+      hit = (this.viewer.cells || []).find(function (cell) {
+        return point.left >= cell.left && point.left <= cell.left + cell.width &&
+          point.top >= cell.top && point.top <= cell.top + cell.height;
+      });
+    }
+    if (this.hoverCell === hit) return;
+    if (this.hoverRect) this.hoverRect.remove();
+    this.hoverCell = hit;
+    this.hoverRect = null;
+    if (!hit) return;
+    var rect = this.viewer.rectToCss(hit.left, hit.top, hit.width, hit.height);
+    this.hoverRect = svg('rect', { x: rect.x, y: rect.y, width: rect.width, height: rect.height,
+      class: 'dtb-cell-hint', 'pointer-events': 'none' });
+    this.svg.appendChild(this.hoverRect);
   };
 
   OverlayEditor.prototype._eventPoint = function (event) {
@@ -49,42 +82,29 @@
     return this.viewer.cssToPdf(event.clientX - bounds.left, event.clientY - bounds.top);
   };
 
-  OverlayEditor.prototype._snap = function (point, movingField) {
-    if (!this.state.snapping) return point;
+  OverlayEditor.prototype._placement = function (field, keyboard) {
     var page = this.viewer.pages[this.state.pageIndex];
-    var xs = [0, page.width / 2, page.width];
-    var ys = [0, page.height / 2, page.height];
-    (this.state.project.fields || []).forEach(function (field) {
-      if (field.page !== movingField.page || field.id === movingField.id) return;
-      var geometry = ns.schema.fieldGeometry(field);
-      xs.push(Number(field.left), Number(field.left) + Number(field.width || field.boxSize || field.glyphSize || 0));
-      ys.push(geometry.top, geometry.top + geometry.height, Number(field.baselineTop));
-    });
-    (this.viewer.textGuides || []).forEach(function (guide) {
-      xs.push(guide.left, guide.left + guide.width);
-      ys.push(guide.baselineTop);
-    });
-    var threshold = 5 / this.viewer.zoom;
-    var bestX = null;
-    var bestY = null;
-    xs.forEach(function (candidate) {
-      if (Math.abs(candidate - point.left) <= threshold && (!bestX || Math.abs(candidate - point.left) < bestX.distance)) {
-        bestX = { value: candidate, distance: Math.abs(candidate - point.left) };
-      }
-    });
-    ys.forEach(function (candidate) {
-      if (Math.abs(candidate - point.top) <= threshold && (!bestY || Math.abs(candidate - point.top) < bestY.distance)) {
-        bestY = { value: candidate, distance: Math.abs(candidate - point.top) };
-      }
-    });
-    this.guides = [];
-    if (bestX) { point.left = bestX.value; this.guides.push({ axis: 'x', value: bestX.value }); }
-    if (bestY) { point.top = bestY.value; this.guides.push({ axis: 'y', value: bestY.value }); }
-    return point;
+    var viewport = this.viewer.viewport;
+    var scale = Math.hypot(viewport.transform[0], viewport.transform[1]);
+    var state = this.state;
+    var fields = keyboard ? [] : state.project.fields;
+    if (field && state.extraFieldIds.length) {
+      fields = fields.filter(function (item) { return !state.isSelectedField(item.id); });
+    }
+    return new ns.Placement(page, scale, fields,
+      keyboard ? [] : this.viewer.textGuides, state.pageIndex, field && field.id,
+      !keyboard && state.rules !== false ? this.viewer.ruleGuides : []);
+  };
+
+  OverlayEditor.prototype.toggleGroupField = function (id) {
+    if (!this.state.toggleGroupField(id)) {
+      this.onMessage('Для группы выберите доступные поля одной страницы без ссылок Word-flow.');
+    }
   };
 
   OverlayEditor.prototype._down = function (event) {
-    if (event.button !== 0 || this.state.tool === 'pan') return;
+    if (this.interaction || event.button !== 0 || this.state.tool === 'pan' ||
+        !this.viewer.viewport || !this.viewer.pages[this.state.pageIndex]) return;
     var blockNode = event.target.closest('[data-word-flow-block-id]');
     var blockId = blockNode && blockNode.getAttribute('data-word-flow-block-id');
     if (blockId) {
@@ -97,66 +117,99 @@
     var role = event.target.getAttribute('data-handle');
     var point = this._eventPoint(event);
     if (fieldId) {
-      this.state.selectField(fieldId);
+      if (event.shiftKey) {
+        this.toggleGroupField(fieldId);
+        this.svg.focus({ preventScroll: true });
+        event.preventDefault();
+        return;
+      }
+      var group = this.state.isSelectedField(fieldId) && this.state.groupFields();
+      if (!group || !group.length) this.state.selectField(fieldId);
       var field = this.state.field(fieldId);
       if (!field || field.locked) return;
       this.interaction = {
-        kind: role === 'resize' ? 'resize' : role === 'baseline' ? 'baseline' : 'move',
+        kind: group && group.length ? 'group' :
+          role === 'resize' ? 'resize' : role === 'baseline' ? 'baseline' : 'move',
         fieldId: fieldId,
         start: point,
         original: ns.schema.clone(field)
       };
     } else if (['text', 'multiline', 'check', 'static'].indexOf(this.state.tool) !== -1) {
-      this.interaction = { kind: 'draw', tool: this.state.tool, start: point, current: point };
       this.state.selectField(null);
+      this.interaction = { kind: 'draw', tool: this.state.tool, start: point, current: point };
     } else {
       this.state.selectField(null);
       return;
     }
+    var interaction = this.interaction;
+    interaction.pointerId = event.pointerId;
+    interaction.placement = this._placement(interaction.original);
+    interaction.current = point;
+    interaction.page = this.state.pageIndex;
+    interaction.zoom = this.viewer.zoom;
+    interaction.project = this.state.project;
+    this.svg.focus({ preventScroll: true });
     this.svg.setPointerCapture(event.pointerId);
     event.preventDefault();
   };
 
-  OverlayEditor.prototype._move = function (_event, point) {
+  OverlayEditor.prototype._move = function (event, point) {
     var interaction = this.interaction;
+    var placement = interaction.placement;
+    var snap = this.state.snapping && !event.altKey;
+    interaction.current = point;
+    var dx = point.left - interaction.start.left;
+    var dy = point.top - interaction.start.top;
     if (interaction.kind === 'draw') {
-      interaction.current = this._snap(point, { page: this.state.pageIndex, id: '' });
+      interaction.preview = placement.draw(interaction.start, point, interaction.tool, snap);
+    } else if (interaction.kind === 'group') {
+      ns.fieldGroups.preview(this, interaction, dx, dy, snap);
     } else {
-      var original = interaction.original;
-      var dx = point.left - interaction.start.left;
-      var dy = point.top - interaction.start.top;
-      if (interaction.kind === 'move') {
-        var snapped = this._snap({ left: Number(original.left) + dx, top: Number(original.top) + dy }, original);
-        interaction.preview = {
-          left: snapped.left,
-          top: snapped.top,
-          baselineTop: Number(original.baselineTop) + (snapped.top - Number(original.top))
-        };
-      } else if (interaction.kind === 'resize') {
-        interaction.preview = {
-          width: Math.max(2, Number(original.width || original.boxSize || original.glyphSize || 8.5) + dx),
-          height: Math.max(2, Number(original.height || ns.schema.fieldGeometry(original).height) + dy)
-        };
-      } else if (interaction.kind === 'baseline') {
-        interaction.preview = { baselineTop: Math.max(0, Number(original.baselineTop) + dy) };
-      }
+      var field = interaction.original;
+      var patch = interaction.kind === 'baseline' ? placement.baseline(field, dy, snap)
+        : interaction.kind === 'resize' ? placement.resize(field, dx, dy, snap)
+        : placement.move(field, dx, dy, snap);
+      interaction.patch = patch;
+      interaction.preview = ns.schema.geometryPatch(field, patch);
     }
+    this.guides = placement.guides;
+    this.onGuides(this.guides, snap);
     this.render();
   };
 
-  OverlayEditor.prototype._up = function (event) {
-    if (!this.interaction) return;
+  OverlayEditor.prototype._release = function () {
     var interaction = this.interaction;
     this.interaction = null;
     this.guides = [];
-    try { this.svg.releasePointerCapture(event.pointerId); } catch (ignore) {}
+    this.onGuides(this.guides);
+    if (interaction && this.svg.hasPointerCapture(interaction.pointerId)) {
+      this.svg.releasePointerCapture(interaction.pointerId);
+    }
+  };
+
+  OverlayEditor.prototype._up = function (event) {
+    var interaction = this.interaction;
+    if (!interaction || (interaction.pointerId != null && event.pointerId !== interaction.pointerId)) return;
+    if (interaction.placement) {
+      var point = this._eventPoint(event);
+      if (point.left === interaction.start.left && point.top === interaction.start.top) {
+        this.cancel();
+        if (interaction.kind === 'group') this.state.selectField(interaction.fieldId);
+        return;
+      }
+      // The final pointer position or Alt state may differ from the last move.
+      this._move(event, point);
+      if (this.interaction !== interaction) return;
+    }
+    this._release();
     if (interaction.kind === 'draw') {
-      var a = interaction.start;
-      var b = interaction.current || a;
-      var left = Math.min(a.left, b.left);
-      var top = Math.min(a.top, b.top);
-      var width = Math.max(4, Math.abs(b.left - a.left));
-      var height = Math.max(4, Math.abs(b.top - a.top));
+      var rect = interaction.preview || this._placement().draw(interaction.start, interaction.current, interaction.tool, false);
+      var left = rect.left, top = rect.top, width = rect.width, height = rect.height;
+      if (width < 4 || height < 4) {
+        this.render();
+        this.onMessage('Растяните поле минимум до 4 × 4 pt. Для точной разметки удерживайте Alt.');
+        return;
+      }
       var id = this.state.uniqueFieldId(interaction.tool === 'check' ? 'checkbox' : interaction.tool === 'static' ? 'static-text' : 'text-field');
       // New text fields follow the readability policy: 12 pt preferred, 9 pt
       // floor, and a leading that suits 12 pt text. A region tall enough for
@@ -172,13 +225,13 @@
         source: interaction.tool === 'static' ? undefined : '',
         text: interaction.tool === 'static' ? 'Статический overlay-текст' : undefined,
         page: this.state.pageIndex,
-        left: Number(left.toFixed(2)),
-        top: Number(top.toFixed(2)),
-        height: Number(height.toFixed(2)),
-        baselineTop: Number((top + (interaction.tool === 'check'
-          ? Math.min(height, 8.5) * 0.78
-          : preferred * 0.891)).toFixed(2)),
-        width: Number(width.toFixed(2)),
+        left: left,
+        top: top,
+        height: height,
+        baselineTop: interaction.tool === 'check'
+          ? ns.schema.checkboxBaseline({ boxSize: width }, top)
+          : Math.min(this.viewer.pages[this.state.pageIndex].height, Number((top + preferred * 0.891).toFixed(6))),
+        width: interaction.tool === 'check' ? undefined : width,
         font: 'legalSerif',
         fontSize: interaction.tool === 'check' ? undefined : preferred,
         minFontSize: interaction.tool === 'check' ? undefined : policy.minFontSize,
@@ -186,12 +239,12 @@
         multiline: interaction.tool === 'multiline' ||
           (interaction.tool === 'text' && fitsTwoLines),
         lineHeight: interaction.tool === 'check' ? undefined : defaultLeading,
-        maxHeight: interaction.tool === 'multiline' || fitsTwoLines
-          ? Number(height.toFixed(2)) : undefined,
-        maxLines: interaction.tool === 'multiline' || fitsTwoLines
-          ? Math.max(1, Math.floor(height / defaultLeading)) : undefined,
+        maxHeight: interaction.tool === 'multiline' || (interaction.tool === 'text' && fitsTwoLines)
+          ? height : undefined,
+        // With fixed leading, the production layout derives capacity from
+        // maxHeight. An explicit maxLines would freeze it after resizing.
         glyphSize: interaction.tool === 'check' ? 8.5 : undefined,
-        boxSize: interaction.tool === 'check' ? Number(Math.min(width, height).toFixed(2)) : undefined,
+        boxSize: interaction.tool === 'check' ? width : undefined,
         markStyle: interaction.tool === 'check' ? 'check' : undefined,
         locked: false,
         reviewStatus: 'unreviewed',
@@ -199,28 +252,25 @@
       };
       Object.keys(field).forEach(function (key) { if (field[key] === undefined) delete field[key]; });
       this.state.addField(field);
-    } else if (interaction.preview) {
-      var patch = interaction.preview;
-      var original = interaction.original;
-      if (interaction.kind === 'resize' && (original.type || 'text') === 'check') {
-        patch.boxSize = Math.min(patch.width, patch.height);
-        patch.glyphSize = Math.max(Number(original.glyphSize || 8.5), patch.boxSize);
-        delete patch.width;
-      }
-      if (interaction.kind === 'resize' && original.multiline) patch.maxHeight = patch.height;
-      Object.keys(patch).forEach(function (key) { patch[key] = Number(Number(patch[key]).toFixed(2)); });
-      this.state.updateField(interaction.fieldId, patch, interaction.kind + ' field');
+    } else if (interaction.kind === 'group') {
+      ns.fieldGroups.apply(this, 'move', interaction.dx, interaction.dy);
+    } else if (interaction.patch) {
+      this.state.updateField(interaction.fieldId, interaction.patch, interaction.kind + ' field');
     }
     this.render();
   };
 
   OverlayEditor.prototype.cancel = function () {
-    this.interaction = null;
-    this.guides = [];
+    this._release();
     this.render();
   };
 
   OverlayEditor.prototype._key = function (event) {
+    if (event.key === 'Alt') this._highlightCell(null);
+    if (this.interaction) {
+      if (event.key === 'Alt') this._move(event, this.interaction.current);
+      if (event.key !== 'Escape') return;
+    }
     if (isEditingTarget(event.target)) return;
     var command = event.ctrlKey || event.metaKey;
     var key = event.key.toLowerCase();
@@ -230,23 +280,29 @@
       return;
     }
     if (command && key === 'y') { event.preventDefault(); this.state.redo(); return; }
+    if (this.state.extraFieldIds.length && (event.key === 'Delete' || event.key === 'Backspace' ||
+        (command && (key === 'c' || key === 'v')) || (event.altKey && event.key.indexOf('Arrow') === 0))) {
+      event.preventDefault();
+      this.onMessage('Для этой операции выберите одно поле.');
+      return;
+    }
     if (command && key === 'c') {
       var selected = this.state.field();
       if (selected) { this.fieldClipboard = ns.schema.clone(selected); this.onMessage('Поле скопировано.'); event.preventDefault(); }
       return;
     }
     if (command && key === 'v' && this.fieldClipboard) {
-      var copy = ns.schema.clone(this.fieldClipboard);
-      copy.id = this.state.uniqueFieldId(copy.id + '-copy');
-      copy.left = Number(copy.left || 0) + 2;
-      copy.top = Number(copy.top || 0) + 2;
-      copy.baselineTop = Number(copy.baselineTop || 0) + 2;
-      copy.reviewStatus = 'unreviewed';
-      this.state.addField(copy);
+      this.state.duplicateField(this.fieldClipboard);
       event.preventDefault();
       return;
     }
-    if (event.key === 'Escape') { this.cancel(); this.state.tool = 'select'; this.state.emit('tool'); return; }
+    if (event.key === 'Escape') {
+      if (!this.interaction && this.state.extraFieldIds.length) this.state.selectField(null);
+      this.cancel();
+      this.state.tool = 'select';
+      this.state.emit('tool');
+      return;
+    }
     if (event.key === 'Delete' || event.key === 'Backspace') { this.state.deleteSelected(); event.preventDefault(); return; }
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].indexOf(event.key) !== -1) {
       var field = this.state.field();
@@ -254,21 +310,15 @@
       var step = event.shiftKey ? 1 : 0.25;
       var horizontal = event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0;
       var vertical = event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0;
-      var patch;
-      if (event.altKey) {
-        patch = {
-          width: Math.max(2, Number(field.width || field.boxSize || 8.5) + horizontal),
-          height: Math.max(2, Number(field.height || ns.schema.fieldGeometry(field).height) + vertical)
-        };
-        if ((field.type || 'text') === 'check') patch.boxSize = Math.max(2, Number(field.boxSize || field.glyphSize || 8.5) + horizontal + vertical);
-      } else {
-        patch = {
-          left: Number(field.left) + horizontal,
-          top: Number(field.top) + vertical,
-          baselineTop: Number(field.baselineTop) + vertical
-        };
+      if (field.page !== this.state.pageIndex || !this.viewer.viewport) return;
+      if (this.state.extraFieldIds.length) {
+        event.preventDefault();
+        ns.fieldGroups.apply(this, 'move', horizontal, vertical);
+        return;
       }
-      Object.keys(patch).forEach(function (name) { patch[name] = Number(patch[name].toFixed(2)); });
+      var placement = this._placement(field, true);
+      var patch = event.altKey ? placement.resize(field, horizontal, vertical, false)
+        : placement.move(field, horizontal, vertical, false);
       this.state.updateField(field.id, patch, event.altKey ? 'keyboard resize' : 'keyboard nudge');
       event.preventDefault();
     }
@@ -276,35 +326,55 @@
 
   OverlayEditor.prototype.render = function () {
     var self = this;
+    var active = this.interaction;
+    if (active && (active.page !== this.state.pageIndex || active.project !== this.state.project ||
+        active.zoom !== this.viewer.zoom)) {
+      this._release();
+      active = null;
+    }
+    this._highlightCell(null);
     this.svg.textContent = '';
     if (!this.viewer.viewport || !this.state.project) return;
-    var background = svg('rect', { x: 0, y: 0, width: '100%', height: '100%', fill: 'transparent', class: 'dtb-overlay-hit' });
-    this.svg.appendChild(background);
+    this.svg.appendChild(svg('rect', { x: 0, y: 0, width: '100%', height: '100%', fill: 'transparent', class: 'dtb-overlay-hit' }));
+    var visibleFields = [];
     if (this.state.outlinesVisible) {
       (this.state.project.wordFlowBlocks || []).filter(function (block) {
         return Number(block.page) === self.state.pageIndex;
       }).forEach(function (block) {
         self._renderWordFlowBlock(block);
       });
-      (this.state.project.fields || []).filter(function (field) { return field.page === self.state.pageIndex; }).forEach(function (field) {
-        self._renderField(field);
-      });
-    }
-    this.guides.forEach(function (guide) {
-      if (guide.axis === 'x') {
-        var x = self.viewer.pdfToCss(guide.value, 0).x;
-        self.svg.appendChild(svg('line', { x1: x, y1: 0, x2: x, y2: self.viewer.viewport.height, class: 'dtb-snap-guide' }));
-      } else {
-        var y = self.viewer.pdfToCss(0, guide.value).y;
-        self.svg.appendChild(svg('line', { x1: 0, y1: y, x2: self.viewer.viewport.width, y2: y, class: 'dtb-snap-guide' }));
+      var selected = this.state.field();
+      var pagePayload = this.getPayload();
+      function draw(field) {
+        var preview = active && (active.previews ? active.previews.get(field.id)
+          : active.fieldId === field.id && active.preview);
+        var visible = preview ? Object.assign({}, field, preview) : field;
+        visibleFields.push(visible);
+        self._renderField(visible, pagePayload);
       }
+      (this.state.project.fields || []).forEach(function (field) {
+        if (field.page === self.state.pageIndex && field !== selected) draw(field);
+      });
+      if (selected && selected.page === this.state.pageIndex) draw(selected);
+    }
+    // Transform both endpoints so guides also follow rotated PDF pages.
+    var page = this.viewer.pages[this.state.pageIndex];
+    this.guides.forEach(function (guide) {
+      var x = guide.axis === 'x';
+      var from = guide.kind === 'rule' ? guide.from : 0;
+      var to = guide.kind === 'rule' ? guide.to : x ? page.height : page.width;
+      var a = self.viewer.pdfToCss(x ? guide.value : from, x ? from : guide.value);
+      var b = self.viewer.pdfToCss(x ? guide.value : to, x ? to : guide.value);
+      self.svg.appendChild(svg('line', {
+        x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: 'dtb-snap-guide', 'data-anchor': guide.kind
+      }));
     });
-    if (this.interaction && this.interaction.kind === 'draw') {
-      var a = this.interaction.start;
-      var b = this.interaction.current || a;
-      var preview = this.viewer.rectToCss(Math.min(a.left, b.left), Math.min(a.top, b.top), Math.abs(b.left - a.left), Math.abs(b.top - a.top));
+    if (active && active.kind === 'draw' && active.preview) {
+      var box = active.preview;
+      var preview = this.viewer.rectToCss(box.left, box.top, box.width, box.height);
       this.svg.appendChild(svg('rect', { x: preview.x, y: preview.y, width: preview.width, height: preview.height, class: 'dtb-field-box is-drawing' }));
     }
+    if (this.onRendered) this.onRendered(visibleFields, pagePayload);
   };
 
   OverlayEditor.prototype._renderWordFlowBlock = function (block) {
@@ -344,21 +414,16 @@
     this.svg.appendChild(group);
   };
 
-  OverlayEditor.prototype._renderField = function (sourceField) {
-    var field = ns.schema.clone(sourceField);
-    if (this.interaction && this.interaction.fieldId === field.id && this.interaction.preview) {
-      Object.keys(this.interaction.preview).forEach(function (key) { field[key] = selfValue(this.interaction.preview[key]); }, this);
-    }
-    function selfValue(value) { return value; }
+  OverlayEditor.prototype._renderField = function (field, payload) {
+    var isSelected = this.state.isSelectedField(field.id);
     var type = field.type || 'text';
     var geometry = ns.schema.fieldGeometry(field);
-    var width = type === 'check' ? Number(field.boxSize || field.glyphSize || 8.5) : Number(field.width || 4);
-    var height = type === 'check' ? Number(field.boxSize || field.glyphSize || 8.5) : geometry.height;
-    var rect = this.viewer.rectToCss(field.left, field.top, width, height);
+    var rect = this.viewer.rectToCss(geometry.left, geometry.top, geometry.width, geometry.height);
     var group = svg('g', {
       class: 'dtb-field ' + (type === 'check' ? 'is-check' : 'is-text') +
         (field.layoutMode === 'flow-reference' ? ' is-flow-reference' : '') +
-        (field.id === this.state.selectedFieldId ? ' is-selected' : '') +
+        (isSelected ? ' is-selected' : '') +
+        (this.state.extraFieldIds.length && field.id === this.state.selectedFieldId ? ' is-anchor' : '') +
         (field.locked ? ' is-locked' : '') +
         (field.reviewStatus === 'required' ? ' needs-review' : ''),
       'data-field-id': field.id,
@@ -368,21 +433,21 @@
     });
     group.appendChild(svg('rect', { x: rect.x, y: rect.y, width: rect.width, height: rect.height, class: 'dtb-field-box', 'data-field-id': field.id }));
     if (type !== 'check') {
-      var baseline = this.viewer.pdfToCss(field.left, field.baselineTop);
-      var baselineEnd = this.viewer.pdfToCss(Number(field.left) + Number(field.width || 0), field.baselineTop);
+      var baseline = this.viewer.pdfToCss(field.left, geometry.baseline);
+      var baselineEnd = this.viewer.pdfToCss(Number(field.left) + Number(field.width || 0), geometry.baseline);
       group.appendChild(svg('line', { x1: baseline.x, y1: baseline.y, x2: baselineEnd.x, y2: baselineEnd.y, class: 'dtb-baseline', 'data-field-id': field.id }));
       // Continuation lines belong to this field: draw each of them, highlight
       // them together whenever the field is selected, and show the value split
       // across them exactly as the production engine assigned it.
       var assignments = this.getAssignments ? this.getAssignments(field.id) : null;
-      var regions = ns.schema.flowRegions(field);
-      var isSelected = field.id === this.state.selectedFieldId;
+      var regions = field.flowRegions && field.flowRegions.length ? field.flowRegions : [field];
 
       regions.forEach(function (region, regionIndex) {
         if (regionIndex === 0 || Number(region.page) !== this.state.pageIndex) return;
-        var start = this.viewer.pdfToCss(region.left, region.baselineTop);
+        var lineTop = Number(region.baselineTop) - Number(region.baselineShift || 0);
+        var start = this.viewer.pdfToCss(region.left, lineTop);
         var end = this.viewer.pdfToCss(Number(region.left) + Number(region.width || 0),
-          region.baselineTop);
+          lineTop);
         group.appendChild(svg('line', {
           x1: start.x, y1: start.y, x2: end.x, y2: end.y,
           class: 'dtb-flow-baseline' +
@@ -423,62 +488,54 @@
         this._renderExpansion(group, field, isSelected);
       }
 
-      var payload = this.getPayload();
-      var raw = type === 'static' ? field.text : payload && global.CRMDocumentEngine.overlayRenderer.resolve(field.source, payload);
-      var formatted = ns.validation && ns.validation.format ? ns.validation.format(field.format, raw) : raw;
-      if (field.layoutMode === 'flow-reference') formatted = '';
-      var size = Math.max(4, Number(field.fontSize || 12) * this.viewer.zoom);
-
-      if (assignments && assignments.length) {
-        assignments.forEach(function (line) {
-          if (Number(line.page) !== this.state.pageIndex) return;
-          var region = regions[line.regionIndex] || regions[0];
-          var at = this.viewer.pdfToCss(region.left, region.baselineTop);
-          var text = svg('text', {
-            x: at.x + 2, y: at.y, class: 'dtb-fast-text',
-            'font-size': size, 'data-field-id': field.id
-          });
-          text.textContent = line.text;
-          group.appendChild(text);
-        }, this);
-      } else if (formatted) {
+      var viewer = this.viewer;
+      function drawText(region, line) {
+        var indent = Number(line.indent || 0);
+        var align = line.align || field.align;
+        var fraction = align === 'center' ? 0.5 : align === 'right' ? 1 : 0;
+        var x = Number(region.left) + indent + (Number(region.width) - indent) * fraction;
+        var top = Number(region.baselineTop) - Number(region.baselineShift || 0) + (line.lineOffset || 0);
+        var at = viewer.pdfToCss(x, top);
         var text = svg('text', {
-          x: rect.x + 2,
-          y: baseline.y,
+          transform: 'translate(' + at.x + ' ' + at.y + ') rotate(' + viewer.viewport.rotation +
+            ') scale(' + (line.widthScale || 1) + ' 1)',
           class: 'dtb-fast-text',
-          'font-size': size,
+          'font-size': Number(line.fontSize || field.fontSize || 12) *
+            Math.hypot(viewer.viewport.transform[0], viewer.viewport.transform[1]),
+          'text-anchor': fraction === 1 ? 'end' : fraction ? 'middle' : 'start',
           'data-field-id': field.id
         });
-        text.textContent = String(formatted).replace(/\s+/g, ' ');
+        text.textContent = line.text;
         group.appendChild(text);
       }
+      if (assignments) {
+        assignments.forEach(function (line) {
+          if (Number(line.page) === this.state.pageIndex) drawText(regions[line.regionIndex] || field, line);
+        }, this);
+      } else if (field.layoutMode !== 'flow-reference') {
+        var raw = type === 'static' ? field.text : payload && global.CRMDocumentEngine.overlayRenderer.resolve(field.source, payload);
+        var formatted = ns.validation && ns.validation.format ? ns.validation.format(field.format, raw) : raw;
+        if (formatted) drawText(field, { text: String(formatted).replace(/\s+/g, ' '), indent: field.firstLineIndent });
+      }
     } else {
-      var checkPayload = this.getPayload();
-      var rawCheck = checkPayload && global.CRMDocumentEngine.overlayRenderer.resolve(field.source, checkPayload);
+      var rawCheck = payload && global.CRMDocumentEngine.overlayRenderer.resolve(field.source, payload);
       var selected = Object.prototype.hasOwnProperty.call(field, 'equals')
         ? (Array.isArray(field.equals) ? field.equals.indexOf(rawCheck) !== -1 : rawCheck === field.equals)
         : !!rawCheck;
       if (field.invert) selected = !selected;
-      if (selected) {
-        group.appendChild(svg('path', {
-          d: 'M ' + (rect.x + rect.width * 0.2) + ' ' + (rect.y + rect.height * 0.55) +
-            ' L ' + (rect.x + rect.width * 0.43) + ' ' + (rect.y + rect.height * 0.78) +
-            ' L ' + (rect.x + rect.width * 0.82) + ' ' + (rect.y + rect.height * 0.2),
-          class: 'dtb-check-preview',
-          'data-field-id': field.id
-        }));
-      }
+      if (selected) this._drawMark(group, field);
     }
     var label = svg('text', { x: rect.x + 2, y: Math.max(10, rect.y - 3), class: 'dtb-field-label', 'data-field-id': field.id });
     label.textContent = field.id;
     group.appendChild(label);
-    if (field.id === this.state.selectedFieldId && !field.locked) {
+    if (isSelected && !this.state.extraFieldIds.length && !field.locked) {
+      var corner = this.viewer.pdfToCss(geometry.left + geometry.width, geometry.top + geometry.height);
       group.appendChild(svg('rect', {
-        x: rect.x + rect.width - 4, y: rect.y + rect.height - 4, width: 8, height: 8,
+        x: corner.x - 4, y: corner.y - 4, width: 8, height: 8,
         class: 'dtb-handle dtb-resize-handle', 'data-field-id': field.id, 'data-handle': 'resize'
       }));
       if (type !== 'check') {
-        var handle = this.viewer.pdfToCss(Number(field.left) + Number(field.width || 0) / 2, field.baselineTop);
+        var handle = this.viewer.pdfToCss(Number(field.left) + Number(field.width || 0) / 2, geometry.baseline);
         group.appendChild(svg('circle', {
           cx: handle.x, cy: handle.y, r: 5, class: 'dtb-handle dtb-baseline-handle',
           'data-field-id': field.id, 'data-handle': 'baseline'
@@ -486,6 +543,29 @@
       }
     }
     this.svg.appendChild(group);
+  };
+
+  // Reuse the print renderer for ticks, crosses, filled squares and tuning.
+  OverlayEditor.prototype._drawMark = function (group, field) {
+    var viewer = this.viewer;
+    var mark = svg('g', { class: 'dtb-check-preview' });
+    var scale = Math.hypot(viewer.viewport.transform[0], viewer.viewport.transform[1]);
+    global.CRMDocumentEngine.checkbox.mark({
+      drawLine: function (line) {
+        var start = viewer.pdfToCss(line.start.x, -line.start.y);
+        var end = viewer.pdfToCss(line.end.x, -line.end.y);
+        mark.appendChild(svg('line', {
+          x1: start.x, y1: start.y, x2: end.x, y2: end.y,
+          stroke: '#0b5c2f', 'stroke-width': line.thickness * scale
+        }));
+      },
+      drawRectangle: function (square) {
+        var rect = viewer.rectToCss(square.x, -square.y - square.height, square.width, square.height);
+        mark.appendChild(svg('rect', Object.assign(rect, { fill: '#0b5c2f' })));
+      }
+    }, field.left, -field.baselineTop, field.glyphSize || 8.5,
+    Object.assign({}, field, { style: field.markStyle }));
+    group.appendChild(mark);
   };
 
   // Draw the expansion rule on the canvas: the insertion anchor, the block of

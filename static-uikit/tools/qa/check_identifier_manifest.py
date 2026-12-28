@@ -28,7 +28,7 @@ def load_runtime() -> dict:
     try:
         browser.goto(server.base + "/tools/document-template-builder.html?embeddedQa=1")
         browser.eval(
-            "window.CRMDocumentBuilder.app.readyPromise.then(function () { return true; })",
+            "Boolean(window.CRMDocumentBuilder.schema && window.CRMDocumentCatalog)",
             await_promise=True,
         )
         raw = browser.eval(

@@ -193,6 +193,7 @@
       var value = String(v || '').trim();
       return value ? '\u043e\u0442 ' + value : '';
     },
+    numberRu: function (v) { return String(v == null ? '' : v).replace('.', ','); },
     dateYearLastDigit: function (v) {
       var match = String(v || '').match(/(?:^|\D)(\d{4})(?:\D|$)/);
       return match ? match[1].slice(-1) : '';
@@ -217,6 +218,9 @@
   // can distinguish "absent" from "empty string".
   function resolve(path, payload) {
     if (!path || typeof path !== 'string' || !payload) return undefined;
+    if (payload.sourceOverrides && Object.prototype.hasOwnProperty.call(payload.sourceOverrides, path)) {
+      return payload.sourceOverrides[path];
+    }
     var adapter = global.CRMDocumentEngine && global.CRMDocumentEngine.umiAdapter;
     if (adapter) return adapter.resolve(path, payload);
 
@@ -355,7 +359,7 @@
 
     for (var index = 0; index < candidates.length; index += 1) {
       var candidate = formatValue({ format: candidates[index] }, raw);
-      if (!candidate) { value = candidate; continue; }
+      if (!candidate || field.preserveWhitespace && !candidate.trim()) { value = ''; continue; }
       value = candidate;
       var localGlyphs = field.preserveWhitespace && needsLocalGlyphs(font,candidate);
       var measure = localGlyphs ? localTextMetrics : font;
@@ -1822,7 +1826,15 @@
     var wordFlow = opts.wordFlowPlan || planWordFlowBlocks(template, payload, fonts);
 
     (template.fields || []).forEach(function (field) {
-      if ((field.type || 'text') === 'check') return;
+      if ((field.type || 'text') === 'check') {
+        var value = resolve(field.source, payload);
+        if (field.required && isVisible(field, payload) && (value == null || value === '')) {
+          overflows.push({ documentId: template.id, documentTitle: template.title || template.id,
+            fieldId: field.id, label: field.label || field.id, source: field.source,
+            reason: 'missing', message: 'обязательное значение отсутствует' });
+        }
+        return;
+      }
       if (isFlowReference(field)) {
         byField[field.id] = {
           drawn: false,
@@ -2172,6 +2184,7 @@
   }
 
   function drawCheckField(ctx, field) {
+    if (!isVisible(field, ctx.payload)) return;
     var raw = resolve(field.source, ctx.payload);
 
     // `equals` turns one normalised business value into one or more marks and
@@ -2644,6 +2657,7 @@
         }
 
         var pages = pdfDoc.getPages();
+        if (template.displayCoordinates) pages.forEach(function (page) { normalizeDisplayPage(pdfDoc, page); });
 
         if (template.expectedPages != null && pages.length !== template.expectedPages) {
           throw new Error('PDF-шаблон "' + template.id + '": ожидалось ' +
@@ -2675,6 +2689,34 @@
           });
         });
       });
+  }
+  // Overlay coordinates in a newly authored map refer to the displayed crop
+  // box. Freeze that orientation for the shared layout and drawing pipeline.
+  // Existing CRM maps continue to use their original media-box coordinates.
+  function normalizeDisplayPage(pdfDoc, page) {
+    var crop = page.getCropBox();
+    var media = page.getMediaBox();
+    var rotation = (page.getRotation().angle % 360 + 360) % 360;
+    if (!rotation && crop.x === 0 && crop.y === 0 && media.x === 0 && media.y === 0 &&
+        media.width === crop.width && media.height === crop.height) return;
+    var PDFLib = global.PDFLib;
+    var name = PDFLib.PDFName.of('Contents');
+    var contents = page.node.get(name);
+    var streams = contents instanceof PDFLib.PDFArray ? contents.asArray() : contents ? [contents] : [];
+    var x = crop.x, y = crop.y, w = crop.width, h = crop.height;
+    var matrices = {
+      0: [1,0,0,1,-x,-y], 90: [0,-1,1,0,-y,w+x],
+      180: [-1,0,0,-1,w+x,h+y], 270: [0,1,-1,0,h+y,-x]
+    };
+    if (!matrices[rotation]) throw new Error('В исходном PDF указан неподдерживаемый поворот.');
+    var context = pdfDoc.context;
+    var before = context.register(context.flateStream('q\n' + matrices[rotation].join(' ') + ' cm\n'));
+    var after = context.register(context.flateStream('\nQ\n'));
+    page.node.set(name, context.obj([before].concat(streams, [after])));
+    var turned = rotation === 90 || rotation === 270;
+    page.setMediaBox(0,0,turned ? h : w,turned ? w : h);
+    page.setCropBox(0,0,turned ? h : w,turned ? w : h);
+    page.setRotation(PDFLib.degrees(0));
   }
   Renderer.open = open;
 

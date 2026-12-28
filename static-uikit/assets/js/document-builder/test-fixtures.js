@@ -123,7 +123,23 @@
     var short = profile.length === 'short';
     var en = profile.language === 'en';
 
+    if (path.indexOf('umi.') === 0) {
+      var info = ns.sourceCatalog.infoFor(path);
+      if (!info.sourceType && key.indexOf('.') === -1) {
+        // id_v_lk is numeric for individuals and text for companies.
+        var scope = global.CRMDocumentEngine.umiAdapter.structureForSubject(profile.kind);
+        if (scope) info = ns.sourceCatalog.infoFor('umi.' + scope + '.' + key);
+      }
+      if (info.sourceType === 'Кнопка-флажок') return !!profile.maximumChecks;
+      if (info.sourceType === 'Число') return 17;
+      if (/\.birthday$/.test(path)) return '1988-03-15';
+      if (info.sourceType === 'Дата') return '2026-07-29';
+      if (/bo_num|nomer_dogovora/.test(key)) return long ? 'TEST-2026/0000000017' : 'TEST-17';
+    }
+
     // ── Fixed-shape values: never lengthened ────────────────────────────────
+    if (path === 'extra.extra-residence-permit-from') return '2025-01-15';
+    if (path === 'extra.extra-residence-permit-to') return '2027-01-15';
     if (/expiry|expire|validity|valid-until|deadline/i.test(key)) return '2027-12-31';
     // Keep the depository date distinct from the document/brokerage dates.
     // Otherwise a map accidentally wired to the generic date still looks right
@@ -141,7 +157,7 @@
     if (/inn|tax-?(id|identifier|number)/i.test(key)) return '772201234567';
     if (/ogrn/i.test(key)) return '1217700011256';
     if (/passport.*series|series/i.test(key)) return en ? 'AB' : '4510';
-    if (/passport.*number/i.test(key)) return en ? 'AB-7789' : '234567';
+    if (/passport.*number|pass_number/i.test(key)) return en ? 'AB-7789' : '234567';
     // A passport slot that names neither the series nor the number holds both —
     // unless it names what about the passport it wants, such as who issued it.
     if (/passport|udostoverenie/i.test(key) &&
@@ -258,7 +274,9 @@
       : (en ? 'Synthetic test value' : 'Тестовое значение');
   }
 
-  function assignPath(payload, path, value, overwrite) {
+  // Use exactly the same slots as the production adapter. Composed
+  // addresses come from components or the existing formatted CRM values.
+  function payloadSlot(payload, path) {
     var dot = path.indexOf('.');
     if (dot === -1) return;
     var namespace = path.slice(0, dot);
@@ -267,7 +285,23 @@
       namespace === 'field' ? payload.fields :
       namespace === 'extra' ? payload.extraValues :
       namespace === 'check' ? payload.checks : null;
-    if (target && (overwrite || !Object.prototype.hasOwnProperty.call(target, key))) target[key] = value;
+    if (namespace === 'umi') {
+      var info = ns.sourceCatalog.infoFor(path);
+      if (!info.known || (key.indexOf('.') !== -1 && !info.structure)) return;
+      var root = payload.umi || (payload.umi = {});
+      var structure = info.structure;
+      if (structure) key = key.slice(key.indexOf('.') + 1);
+      else structure = global.CRMDocumentEngine.umiAdapter.structureForSubject(payload.subject && payload.subject.kind);
+      target = structure ? (root[structure] || (root[structure] = {})) : root;
+    }
+    if (target && typeof target === 'object' && key !== '__proto__') return { target: target, key: key };
+  }
+
+  function assignPath(payload, path, value, overwrite) {
+    var slot = payloadSlot(payload, path);
+    if (slot && (overwrite || !Object.prototype.hasOwnProperty.call(slot.target, slot.key))) {
+      slot.target[slot.key] = value;
+    }
   }
 
   function ensureProjectSources(payload, profile, project) {
@@ -295,24 +329,11 @@
     (((project.wizard || {}).checkFields) || []).forEach(function (control) {
       assignPath(payload, 'check.' + control.key, !!profile.maximumChecks || !!control.default);
     });
-    if (profile.missingOptional) {
+    if (profile.missingOptional || profile.minimumOnly) {
       (project.fields || []).forEach(function (field) {
-        if (!field.optional || !field.source) return;
-        var dot = field.source.indexOf('.');
-        var target = field.source.slice(0, dot) === 'subject' ? payload.subject :
-          field.source.slice(0, dot) === 'field' ? payload.fields :
-          field.source.slice(0, dot) === 'extra' ? payload.extraValues : payload.checks;
-        delete target[field.source.slice(dot + 1)];
-      });
-    }
-    if (profile.minimumOnly) {
-      (project.fields || []).forEach(function (field) {
-        if (field.required || !field.source) return;
-        var dot = field.source.indexOf('.');
-        var target = field.source.slice(0, dot) === 'subject' ? payload.subject :
-          field.source.slice(0, dot) === 'field' ? payload.fields :
-          field.source.slice(0, dot) === 'extra' ? payload.extraValues : payload.checks;
-        delete target[field.source.slice(dot + 1)];
+        if (!field.source || (profile.minimumOnly ? field.required : !field.optional)) return;
+        var slot = payloadSlot(payload, field.source);
+        if (slot) delete slot.target[slot.key];
       });
     }
     return payload;

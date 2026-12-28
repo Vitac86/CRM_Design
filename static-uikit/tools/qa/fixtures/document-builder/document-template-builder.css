@@ -57,6 +57,11 @@ textarea.dtb-control { resize: vertical; }
 .dtb-canvas-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px; padding: 6px 8px; border-bottom: 1px solid var(--dtb-border); background: #fff; }
 .dtb-tool-group { display: flex; align-items: center; gap: 4px; }
 .dtb-tool-group label { display: flex; align-items: center; gap: 3px; font-size: 11px; }
+.dtb-snap-hint { color: var(--dtb-muted); margin-right: 6px; font-size: 10px; }
+.dtb-snap-hint kbd { padding: 1px 4px; border: 1px solid var(--dtb-border); border-radius: 3px; background: #f8fafc; }
+.dtb-canvas-status span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#dtb-coordinate-readout { flex-shrink: 0; font-variant-numeric: tabular-nums; }
+#dtb-placement-status.is-snapped { color: #9d1970; font-weight: 600; }
 .dtb-tool { padding: 4px 7px; font-size: 11px; }
 .dtb-canvas-status { display: flex; justify-content: space-between; gap: 10px; padding: 5px 10px; color: #526176; background: #f8fafc; border-bottom: 1px solid var(--dtb-border); font-size: 10px; }
 .dtb-canvas-scroll { position: relative; min-height: 0; overflow: auto; padding: 24px; cursor: default; }
@@ -78,12 +83,16 @@ textarea.dtb-control { resize: vertical; }
 .dtb-baseline { stroke: #e1324f; stroke-width: 1.2; vector-effect: non-scaling-stroke; pointer-events: none; }
 .dtb-field-label { fill: #0f407c; font: 600 9px/1 ui-monospace, monospace; pointer-events: none; paint-order: stroke; stroke: #fff; stroke-width: 2px; }
 .dtb-fast-text { fill: #0b5c2f; opacity: .78; font-family: 'Liberation Serif', serif; pointer-events: none; }
-.dtb-check-preview { fill: none; stroke: #0b5c2f; stroke-width: 1.5; vector-effect: non-scaling-stroke; pointer-events: none; }
+.dtb-check-preview { pointer-events: none; }
+.dtb-overlay:not(.show-labels) .dtb-field:not(.is-selected):not(:hover) :is(.dtb-field-label, .dtb-flow-label, .dtb-expansion-label),
+.dtb-overlay:not(.show-labels) g:not(:hover) > .dtb-word-flow-frame:not(.is-selected) + .dtb-word-flow-label { display: none; }
 .dtb-handle { fill: #fff; stroke: #1e5ca8; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .dtb-resize-handle { cursor: nwse-resize; }
 .dtb-baseline-handle { cursor: ns-resize; fill: #fff1f3; stroke: #e1324f; }
 .dtb-field-box.is-drawing { fill: rgba(30,92,168,.15); stroke-dasharray: 4 3; }
-.dtb-snap-guide { stroke: #d92d20; stroke-width: 1; stroke-dasharray: 3 2; vector-effect: non-scaling-stroke; pointer-events: none; }
+.dtb-cell-hint { fill: #0978cf0f; stroke: #0978cfa6; stroke-width: 1; stroke-dasharray: 3 2; }
+.dtb-snap-guide { stroke: #d2158e; stroke-width: 1.2; stroke-dasharray: 5 3; vector-effect: non-scaling-stroke; pointer-events: none; }
+.dtb-snap-guide[data-anchor="baseline"] { stroke-dasharray: 2 2; }
 .dtb-inspector { padding: 10px; }
 .dtb-inspector-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .dtb-inspector-heading h2 { overflow: hidden; margin: 0; font: 600 14px/1.2 ui-monospace, monospace; text-overflow: ellipsis; }
@@ -139,6 +148,7 @@ textarea.dtb-control { resize: vertical; }
 .dtb-bottom-content { display: grid; grid-template-columns: 310px minmax(0, 1fr) 190px; height: 205px; min-height: 0; }
 .dtb-payload-editor, .dtb-validation-results, .dtb-export-panel { overflow: auto; padding: 8px 10px; }
 .dtb-payload-editor, .dtb-validation-results { border-right: 1px solid var(--dtb-border); }
+.dtb-payload-scope { display: flex; align-items: center; gap: 5px; font-size: 11px; color: #384d6d; }
 .dtb-payload-row { display: grid; grid-template-columns: 115px 1fr; align-items: center; gap: 6px; margin: 3px 0; }
 .dtb-payload-row code { overflow: hidden; color: #526176; font-size: 9px; text-overflow: ellipsis; }
 .dtb-payload-row input { padding: 4px 5px; }
@@ -171,3 +181,31 @@ textarea.dtb-control { resize: vertical; }
   .dtb-bottom-content { grid-template-columns: 250px minmax(0, 1fr) 160px; height: 183px; }
   .dtb-button, .dtb-tool { padding: 4px 6px; font-size: 10px; }
 }
+
+/* Template editing aids. */
+.dtb-canvas-toolbar .dtb-tool-group { flex-wrap: wrap; }
+.dtb-options { row-gap: 6px; }
+#dtb-group-tools[hidden] { display: none; }
+#dtb-group-tools { width: 100%; border-top: 1px solid var(--dtb-border); padding-top: 5px; }
+.dtb-group-count { color: #174d8f; font-size: 11px; font-weight: 600; }
+.dtb-field.is-anchor .dtb-field-box { stroke: #073776; stroke-width: 2.5; }
+.dtb-field.has-overlap .dtb-field-box { stroke: #b85b00; fill: rgba(245, 158, 11, .18); }
+.dtb-field.has-overflow .dtb-field-box { stroke: #c92031; fill: rgba(224, 32, 52, .16); }
+#dtb-conflict-count.has-conflicts { color: #902414; background: #ffefe7; border-radius: 6px; padding: 0 4px; font-weight: 600; }
+
+/* Variable picker. Only explicit path choices can change a field binding. */
+.dtb-source-browser { font-size: 11px; margin: 8px 0; min-width: 0; }
+.dtb-source-browser > .dtb-control { margin-bottom: 5px; }
+.dtb-source-summary { color: var(--dtb-muted); font-size: 10px; padding-bottom: 4px; }
+.dtb-source-results { max-height: 208px; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--dtb-border); border-radius: 5px; }
+.dtb-source-browser.is-browsing .dtb-source-results { max-height: max(208px, calc(100vh - 495px)); }
+.dtb-source-results .dtb-help { padding: 6px; }
+.dtb-variable + .dtb-variable { border-top: 1px solid #e3eaf3; }
+.dtb-source-choice { display: grid; width: 100%; gap: 2px; padding: 6px 8px; border: 0; text-align: left; background: white; color: #1b334e; font: inherit; overflow-wrap: anywhere; }
+.dtb-source-choice span { font-weight: 600; }
+.dtb-source-choice code, .dtb-source-choice small { font-size: 10px; color: #526176; }
+button.dtb-source-choice { cursor: pointer; }
+button.dtb-source-choice:hover, .dtb-source-choice.is-current { background: #eaf3ff; }
+.dtb-source-fold summary, .dtb-source-variants summary { font-size: 11px; color: var(--dtb-blue); cursor: pointer; padding: 4px 7px; }
+.dtb-source-variants { border-left: 2px solid #d0e1f8; margin: 0 0 3px 8px; }
+.dtb-source-variants summary { font-size: 10px; }

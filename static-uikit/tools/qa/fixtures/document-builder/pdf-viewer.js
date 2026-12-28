@@ -23,6 +23,8 @@
     this.viewport = null;
     this.renderTask = null;
     this.textGuides = [];
+    this.ruleGuides = [];
+    this.cells = [];
     this.textByPage = [];
     this._renderToken = 0;
     this._panning = null;
@@ -74,6 +76,11 @@
     var self = this;
     if (!this.pdfjs) return Promise.reject(new Error('PDF.js ещё не готов.'));
     this.status.textContent = 'Загрузка PDF…';
+    this._renderToken += 1;
+    this.viewport = null;
+    this.textGuides = [];
+    this.ruleGuides = [];
+    this.cells = [];
     this.bytes = bytes instanceof Uint8Array ? bytes.slice() : new Uint8Array(bytes);
     var previousPdf = this.pdf;
     var previousRender = this.renderTask;
@@ -170,6 +177,10 @@
 
   PdfViewer.prototype.setPage = function (index) {
     if (!this.pdf) return Promise.resolve();
+    this.textGuides = [];
+    this.ruleGuides = [];
+    this.cells = [];
+    this.viewport = null;
     this.pageIndex = Math.max(0, Math.min(this.pages.length - 1, Number(index)));
     this._renderPageList();
     this.onPageChanged(this.pageIndex);
@@ -184,33 +195,26 @@
 
   PdfViewer.prototype.fit = function (mode) {
     if (!this.pages.length) return Promise.resolve();
-    var page = this.pages[this.pageIndex];
-    var availableWidth = Math.max(200, this.scroll.clientWidth - 48);
-    var availableHeight = Math.max(200, this.scroll.clientHeight - 48);
-    var zoom = mode === 'fit-page'
-      ? Math.min(availableWidth / page.width, availableHeight / page.height)
-      : availableWidth / page.width;
-    return this.setZoom(zoom, mode);
+    this.zoomMode = mode;
+    return this.render();
   };
 
   PdfViewer.prototype.render = function () {
     var self = this;
     if (!this.pdf) return Promise.resolve();
     var token = ++this._renderToken;
-    if (this.zoomMode === 'fit-width' || this.zoomMode === 'fit-page') {
-      var pageSize = this.pages[this.pageIndex];
-      var availableWidth = Math.max(200, this.scroll.clientWidth - 48);
-      var availableHeight = Math.max(200, this.scroll.clientHeight - 48);
-      this.zoom = this.zoomMode === 'fit-page'
-        ? Math.min(availableWidth / pageSize.width, availableHeight / pageSize.height)
-        : availableWidth / pageSize.width;
-    }
     if (this.renderTask) {
       try { this.renderTask.cancel(); } catch (ignore) {}
       this.renderTask = null;
     }
     return this.pdf.getPage(this.pageIndex + 1).then(function (page) {
       if (token !== self._renderToken) return null;
+      if (self.zoomMode === 'fit-width' || self.zoomMode === 'fit-page') {
+        var natural = page.getViewport({ scale: 1 });
+        var widthScale = Math.max(200, self.scroll.clientWidth - 48) / natural.width;
+        var heightScale = Math.max(200, self.scroll.clientHeight - 48) / natural.height;
+        self.zoom = self.zoomMode === 'fit-page' ? Math.min(widthScale, heightScale) : widthScale;
+      }
       self.viewport = page.getViewport({ scale: self.zoom });
       var ratio = Math.max(1, global.devicePixelRatio || 1);
       self.canvas.width = Math.floor(self.viewport.width * ratio);
@@ -233,10 +237,15 @@
           if (error && error.name === 'RenderingCancelledException') return;
           throw error;
         }),
-        page.getTextContent()
+        page.getTextContent(),
+        ns.pdfRules(page, self.pdfjs, self.pages[self.pageIndex])
       ]).then(function (values) {
         if (token !== self._renderToken) return;
-        self.textGuides = (values[1].items || []).map(function (item) {
+        self.ruleGuides = values[2].guides;
+        self.cells = values[2].cells;
+        self.textGuides = (values[1].items || []).filter(function (item) {
+          return item.transform && item.str && item.str.trim() && item.width > 0;
+        }).map(function (item) {
           return { left: item.transform[4], baselineTop: self.pages[self.pageIndex].height - item.transform[5], width: item.width || 0, text: item.str || '' };
         });
         self.onRendered({ pageIndex: self.pageIndex, zoom: self.zoom, page: self.pages[self.pageIndex] });
@@ -268,9 +277,17 @@
   };
 
   PdfViewer.prototype.destroy = function () {
+    this._renderToken += 1;
     if (this.renderTask) try { this.renderTask.cancel(); } catch (ignore) {}
     if (this.pdf) this.pdf.destroy();
     this.pdf = null;
+    this.renderTask = null;
+    this.viewport = null;
+    this.pageIndex = 0;
+    this.pages = [];
+    this.textGuides = [];
+    this.ruleGuides = [];
+    this.cells = [];
   };
 
   ns.PdfViewer = PdfViewer;

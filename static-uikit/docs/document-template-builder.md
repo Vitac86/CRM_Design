@@ -1,45 +1,20 @@
-# Browser-only PDF template builder
+# DOC Wizard · PDF template editor
 
-`tools/document-template-builder.html` is a developer tool for placing dynamic
-text and checkbox overlays on a prepared PDF. It does not edit legal/static PDF
-content and is not linked from the production CRM navigation.
+[Запуск и работа в редакторе](doc-wizard.md) · [Интерфейс](../tools/document-template-builder.html)
 
-## Start safely
+The single interactive application uses the DOC Wizard manager UI. Launch
+`DOC Wizard.cmd` or run `node tools/document-manager-server.cjs` from
+`static-uikit`. The server binds to loopback and stores local drafts.
+For the current UI, use `python tools/qa/run_document_manager_qa.py`.
 
-The builder requires HTTP because PDF.js workers, `fetch()`, fonts, and committed
-PDFs are origin-scoped browser resources. Opening it with `file://` shows:
+## Legacy project format and regression fixtures
 
-> Конструктор должен быть открыт через локальный HTTP-сервер.
-
-Run `static-uikit/start-template-builder.cmd`. The launcher:
-
-- asks Windows for an available loopback port;
-- starts `python -m http.server` bound only to `127.0.0.1`;
-- records the exact PID, URL, port, and stop command under `%TEMP%`;
-- opens `/tools/document-template-builder.html`;
-- never terminates an existing Python, Chrome, console, or other process.
-
-Before stopping a server from a saved launch record, verify that the PID still
-belongs to the expected loopback `http.server` command. This prevents a stale
-record from stopping an unrelated process after Windows reuses a PID:
-
-```powershell
-$builderServerPid = <recorded-pid>
-$builderPort = <recorded-port>
-$builderRoot = 'P:\Kolosov\CRM_Design\static-uikit'
-$server = Get-CimInstance Win32_Process -Filter "ProcessId = $builderServerPid"
-$expected = "-m http.server $builderPort --bind 127.0.0.1 --directory $builderRoot"
-if (-not $server -or $server.Name -notlike 'python*.exe' -or $server.CommandLine -notlike "*$expected*") {
-  throw 'The recorded PID is not the expected Template Builder server.'
-}
-Stop-Process -Id $builderServerPid
-```
-
-The launcher and its record never execute a stop command automatically; they do
-not terminate by image name and do not consume old PID records.
-
-The local HTTP process serves committed files only. There is no upload endpoint,
-telemetry, analytics, CDN, external font, external API, or backend PDF service.
+The notes below describe the earlier inspector, file formats and test
+scenarios. They are retained for interpreting older projects and maintaining
+the compatibility suite. Historical controls and keyboard shortcuts below
+refer to the isolated DOM fixture under QA. They are not user instructions
+for the current release. The fixture has no launcher and is excluded from
+the portable distribution.
 
 ## Existing-template workflow
 
@@ -113,19 +88,74 @@ have their outlines hidden temporarily.
 
 ## Precision helpers
 
-Snapping uses page edges/centres, existing field edges and baselines, and PDF.js
-text-content geometry (including reliable checkbox glyph text where present).
-Snapping is optional and never creates or classifies fields automatically.
+**Магнит** is on by default. A dashed guide appears within 5 CSS pixels of a
+target at any zoom. The status strip shows the axis, target coordinate and
+alignment type. Hold `Alt` during a drag to bypass snapping and release it to
+resume. The arrow keys always use the precise increments above.
+
+- Drag a field to align either edge, its centre or its visible text baseline.
+  Each axis is independent. A horizontal drag preserves the original row.
+- Drag the corner to align the right and bottom edges. Checkboxes stay square
+  and use the print renderer's size, offsets, inset and mark style.
+- Drag the red handle to align the baseline without moving the box. Text
+  baselines account for `baselineShift`. Nearby PDF text is a secondary
+  reference when no mapped field or page guide is in range. Scans without a
+  text layer still have page and field guides.
+- Draw from either corner. Both ends snap. A click or a rectangle smaller
+  than 4 × 4 pt leaves the project unchanged. A completed drag takes one undo
+  step. Escape cancels it.
+- Hover or select a field to see its name, or turn on **Все подписи** to show
+  every name at once.
+
+With **Линии PDF** enabled, the magnet also uses nearby horizontal and
+vertical vector rules, including thin filled table borders. The drawing
+tools highlight detected cells under the pointer. Guides respect the length
+of each segment and give priority to existing fields. Detection is cached per
+page. Image-only scans still require manual placement.
+
+Use `Shift` + click on the page or field list to select multiple unlocked
+fields on one page. Drag or nudge them together. The first selected field
+anchors edge, centre and baseline alignment. For at least three fields,
+**Интервал X** and **Интервал Y** keep the outer fields fixed and equalise
+the gaps. Each operation takes one undo step. `Esc` clears the group.
+Word-flow references cannot join a group.
+
+**Конфликты** marks estimated overlaps of visible text lines and selected
+checkboxes in orange and overflowing fields in red. Hover over a marked field
+for details. These hints cover the current profile and page. They cannot
+check printed background artwork or reflowed Word-flow content. The final
+PDF remains the reference for those cases.
+
+Changing `top` also moves the baseline by the same amount. For a field with
+explicit continuation lines, editing its coordinates updates the first
+printed region. The other regions keep their own positions. A Word-flow
+reference still gets its printed position from its owning block.
+
+Edits clear outdated validation results and the old generated PDF. The
+production map and registry buttons rerun validation before download.
+Use the generated PDF to check final pagination and expansion shifts.
+
 The toolbar shows zoom-aware cursor coordinates; millimetres can be displayed in
-addition to the authoritative points. The compact page list records each page's
+place of the point readout. The compact page list records each page's
 actual point dimensions, including mixed portrait/landscape PDFs.
 
 ## Sources and wizard controls
 
-The inspector contains a searchable, categorized source tree and always shows
-the technical path. Supported namespaces are `subject.*`, `field.*`, `extra.*`,
+The variable picker starts with **В этом шаблоне** for referenced sources,
+conditions and wizard inputs, or **Основные данные клиента** in a blank project.
+Search these two views by title, technical path or UMI field ID across the
+catalog. Select a UMI structure to limit the search. **Другие пути** expands
+alternate spellings and exact paths for the same registry target. Each path
+keeps its own payload binding. Only an explicit selection changes a source.
+Existing protected fields expose the catalog for reference only.
+
+Select **Все поля UMI** for 329 exact fields across 18 structures. Values for
+exact UMI fields used by the project can be edited in the test payload. The
+real integration must supply those records. See the [UMI registry](../../docs/umi-variable-registry.md).
+
+Supported namespaces are `subject.*`, `field.*`, `extra.*`,
 `check.*`, and exact `umi.*`. The catalog is built from the generated UMI
-registry: exact workbook fields, registered aliases and composed adapter paths
+registry: exact exported fields, registered aliases and composed adapter paths
 are searchable, while an unknown `umi.*` path fails validation. Advanced raw
 non-UMI paths remain possible but are validated.
 
@@ -310,8 +340,14 @@ The full-template audit pins the exact set of blocks allowed to draw a row.
 
 ### Table/cell ownership
 
-The four offered questionnaire maps require physical ownership metadata. For a
-selected field, the inspector shows its owner or reviewed exemption, exact
+The four offered questionnaire maps require physical ownership metadata.
+For a new dynamic field, select a source and open **Привязка к ячейке**.
+Start from a detected cell or the field frame, enter the table ID and check
+the bounds, row ID and line count before confirming. For an element outside
+a cell, enter a reason and review the exemption. New proposals start as
+drafts. Changing the source, page, type or ID requires renewed review.
+
+For a selected field, the inspector shows its owner or reviewed exemption, exact
 field/source/page, table and row IDs, cell bounds, reviewed line count,
 growth/next-row link, affected horizontal/vertical borders, ink inset, budget
 and review state. The referenced table budget exposes its measured top, bottom,
@@ -572,6 +608,10 @@ across the 18 production maps are recorded in
 [docs/document-text-layout-audit.md](../../docs/document-text-layout-audit.md).
 
 ## Test profiles and payload editor
+
+The default list shows values used by the current template. Turn on **Все
+тестовые значения** to inspect the remaining inputs, or search by path or
+label across the profile. Filtering leaves the underlying payload unchanged.
 
 Thirteen committed synthetic profiles cover:
 

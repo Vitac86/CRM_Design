@@ -54,6 +54,7 @@
 
   function Inspector(options) {
     this.state = options.state;
+    this.viewer = options.viewer;
     this.container = options.container;
     this.sourceDatalist = options.sourceDatalist;
     this.onMessage = options.onMessage || function () {};
@@ -62,6 +63,11 @@
 
   Inspector.prototype.setSources = function (sources) {
     this.sources = sources || [];
+    // Raw paths remain available for conditions. Rebuild only when the
+    // available options change, never on every selection or nudge.
+    var signature = this.sources.map(function (entry) { return entry.path + ':' + entry.label; }).join('\n');
+    if (this.sourceSignature === signature) return;
+    this.sourceSignature = signature;
     this.sourceDatalist.textContent = '';
     this.sources.forEach(function (source) {
       var option = document.createElement('option');
@@ -101,7 +107,10 @@
     this.container.textContent = '';
     var field = this.state.field();
     if (!field) {
-      this.container.appendChild(element('div', 'dtb-empty-state', 'Выберите поле на странице или в списке.'));
+      this.container.appendChild(element('h2', '', 'Переменные'));
+      this.container.appendChild(element('p', 'dtb-inspector-hint',
+        'Выберите поле на странице, чтобы назначить ему переменную.'));
+      this._renderSourceBrowser(this.container, null, true);
       return;
     }
     var identifierLocked = !!(ns.identifierProtection &&
@@ -141,14 +150,15 @@
     if ((field.type || 'text') === 'static') this._addFieldControl(common, field, 'Текст', 'text', input('text', field.text || ''), String);
     else {
       var sourceControl = input('text', field.source || '', {
-        list: 'dtb-source-options', readOnly: identifierLocked
+        readOnly: identifierLocked
       });
       sourceControl.dataset.identifierRole = 'field-source';
       this._addFieldControl(common, field, 'Источник', 'source', sourceControl, String,
-        identifierLocked ? 'Production source path доступен только для чтения.' :
-          'Можно ввести raw path; он будет проверен.');
+        identifierLocked ? 'Источник закреплён за действующим шаблоном.' :
+          'Выберите переменную ниже или введите точный путь.');
       var sourceInfo = ns.sourceCatalog.infoFor(field.source);
-      this._addFieldControl(common, field, 'Source kind', 'sourceKind',
+      this._renderSourceBrowser(common, field, identifierLocked);
+      this._addFieldControl(common, field, 'Тип источника', 'sourceKind',
         select(field.sourceKind || sourceInfo.sourceKind || '', [
           { value: '', label: 'Not declared' },
           { value: 'umi', label: 'UMI / normalized UMI' },
@@ -160,7 +170,6 @@
         'Registry classification: ' + sourceInfo.sourceKind +
           (sourceInfo.operatorInput ? ' · entered by an operator' : '') +
           (sourceInfo.note ? ' · ' + sourceInfo.note : ''));
-      this._renderSourceBrowser(common, field, identifierLocked);
     }
     if (identifierLocked) {
       common.appendChild(element('p', 'dtb-identifier-warning',
@@ -273,43 +282,113 @@
 
   Inspector.prototype._renderSourceBrowser = function (section, field, readOnly) {
     var self = this;
-    var search = input('search', '', { placeholder: 'Поиск источника…' });
-    var tree = document.createElement('select');
-    tree.size = 6;
-    search.classList.add('dtb-control');
-    tree.classList.add('dtb-control');
-    tree.disabled = !!readOnly;
-    if (readOnly) tree.title = ns.identifierProtection.WARNING;
-    function fill() {
-      var query = search.value.toLowerCase();
-      var grouped = {};
-      self.sources.filter(function (source) {
-        return !query || (source.path + ' ' + source.label + ' ' + source.category).toLowerCase().indexOf(query) !== -1;
-      }).forEach(function (source) {
-        grouped[source.category] = grouped[source.category] || [];
-        grouped[source.category].push(source);
-      });
-      tree.textContent = '';
-      Object.keys(grouped).sort().forEach(function (category) {
-        var group = document.createElement('optgroup'); group.label = category;
-        grouped[category].forEach(function (source) {
-          var option = document.createElement('option'); option.value = source.path; option.textContent = source.label + ' · ' + source.path;
-          if (source.path === field.source) option.selected = true;
-          group.appendChild(option);
+    var catalog = ns.sourceCatalog;
+    var registry = global.CRMDocumentEngine.umiRegistry;
+    var selected = field && field.source;
+    var browser = element('div', 'dtb-source-browser');
+    if (!field) browser.classList.add('is-browsing');
+    var local = catalog.choices(this.sources, 'project', '', selected);
+    var scope = select(local.length ? 'project' : 'common', [
+      { value: 'project', label: 'В этом шаблоне · ' + local.length },
+      { value: 'common', label: 'Основные данные клиента' },
+      { value: 'all', label: 'Все переменные' },
+      { value: 'umi', label: 'Все поля UMI · ' + registry.fields.length }
+    ]);
+    scope.setAttribute('aria-label', 'Раздел переменных');
+    scope.className = 'dtb-control dtb-source-scope';
+    var structures = element('optgroup');
+    structures.label = 'Структуры UMI';
+    registry.structures.forEach(function (structure) {
+      var name = structure.systemName.replace(/^Front\s*-?\s*/i, '');
+      if (structure.key === 'phys') name = 'Физические лица';
+      if (structure.key === 'company') name = 'Юридические лица';
+      var option = element('option', '', name + ' · ' + structure.fieldCount);
+      option.value = 'umi:' + structure.key;
+      structures.appendChild(option);
+    });
+    scope.appendChild(structures);
+    var search = input('search', '', { placeholder: 'Название, путь или ID UMI' });
+    search.setAttribute('aria-label', 'Поиск переменной');
+    search.className = 'dtb-control dtb-variable-search';
+    var summary = element('div', 'dtb-source-summary');
+    summary.setAttribute('role', 'status');
+    var results = element('div', 'dtb-source-results');
+
+    function optionFor(source) {
+      var button = element(readOnly ? 'div' : 'button', 'dtb-source-choice');
+      button.dataset.sourcePath = source.path;
+      if (source.path === selected) button.classList.add('is-current');
+      if (!readOnly) {
+        button.type = 'button';
+        button.addEventListener('click', function () {
+          self.state.updateField(field.id, {
+            source: source.path, sourceKind: source.sourceKind
+          }, 'select source');
         });
-        tree.appendChild(group);
-      });
+      }
+      button.appendChild(element('span', '', source.label));
+      button.appendChild(element('code', '', source.path));
+      var details = [];
+      if (source.umiId) details.push(source.structureName, 'UMI ' + source.umiId, source.sourceType);
+      if (source.uses) details.push('Полей в шаблоне · ' + source.uses);
+      if (source.operatorInput) details.push('Ввод оператора');
+      if (details.length) button.appendChild(element('small', '', details.join(' · ')));
+      return button;
+    }
+
+    function fill() {
+      var query = search.value.trim();
+      var wide = query && (scope.value === 'project' || scope.value === 'common');
+      var groups = catalog.choices(self.sources, wide ? 'all' : scope.value, query, selected);
+      summary.textContent = (wide ? 'По всему справочнику' : 'Переменных') + ' · ' + groups.length;
+      results.textContent = '';
+      results.scrollTop = 0;
+      if (!groups.length) {
+        results.appendChild(element('p', 'dtb-help', 'Совпадений нет. Измените запрос или раздел.'));
+        return;
+      }
+      var index = 0;
+      function more() {
+        var stop = Math.min(index + 40, groups.length);
+        for (; index < stop; index += 1) {
+          var group = groups[index];
+          var row = element('div', 'dtb-variable');
+          row.appendChild(optionFor(group.primary));
+          if (group.paths.length > 1) {
+            var variants = element('details', 'dtb-source-variants');
+            variants.appendChild(element('summary', '', 'Другие пути · ' + (group.paths.length - 1)));
+            group.paths.forEach(function (source) {
+              if (source !== group.primary) variants.appendChild(optionFor(source));
+            });
+            row.appendChild(variants);
+          }
+          results.appendChild(row);
+        }
+        if (index < groups.length) {
+          var button = element('button', 'dtb-button dtb-full', 'Показать ещё ' + Math.min(40, groups.length - index));
+          button.type = 'button';
+          button.addEventListener('click', function () { button.remove(); more(); });
+          results.appendChild(button);
+        }
+      }
+      more();
     }
     search.addEventListener('input', fill);
-    tree.addEventListener('change', function () {
-      self.state.updateField(field.id, {
-        source: tree.value,
-        sourceKind: ns.sourceCatalog.sourceKindFor(tree.value)
-      }, 'select source');
-    });
-    fill();
-    section.appendChild(row('Searchable source tree', search));
-    section.appendChild(tree);
+    scope.addEventListener('change', fill);
+    browser.appendChild(scope);
+    browser.appendChild(search);
+    browser.appendChild(summary);
+    browser.appendChild(results);
+    if (readOnly && field) {
+      var panel = element('details', 'dtb-source-fold');
+      panel.appendChild(element('summary', '', 'Справочник переменных'));
+      panel.appendChild(browser);
+      panel.addEventListener('toggle', function () { if (panel.open) fill(); });
+      section.appendChild(panel);
+    } else {
+      fill();
+      section.appendChild(browser);
+    }
   };
 
   Inspector.prototype._renderTypography = function (field) {
@@ -1072,14 +1151,14 @@
     var exemptionIndex = exemptions.findIndex(function (entry) {
       return entry && entry.fieldId === field.id;
     });
-    if (!project.tableOwnershipRequired && ownerIndex < 0 && exemptionIndex < 0) return;
+    if ((!project.tableOwnershipRequired || field.type === 'static') && ownerIndex < 0 && exemptionIndex < 0) return;
 
-    var sectionNode = this._section('Table / cell ownership');
+    var sectionNode = this._section('Привязка к ячейке');
     sectionNode.dataset.ownershipInspector = field.id;
     sectionNode.appendChild(element('p', 'dtb-inspector-hint',
       project.tableOwnershipRequired
-        ? 'Every dynamic field must have one approved owning cell or one approved exemption.'
-        : 'This field carries optional reviewed ownership metadata.'));
+        ? 'Для каждого переменного поля подтвердите границы ячейки или причину размещения вне таблицы.'
+        : 'Проверьте границы и расположение поля в таблице.'));
 
     function rootPatch(key, index, name, value, label) {
       self.state.commit(label || ('edit ' + key), function (candidate) {
@@ -1102,8 +1181,14 @@
       sectionNode.appendChild(row(label, control));
     }
 
+    var reviewOptions = [
+      { value: 'suggested', label: 'Черновик' }, { value: 'required', label: 'Нужна проверка' },
+      { value: 'approved', label: 'Подтверждено' }
+    ];
     if (ownerIndex >= 0) {
       var owner = owners[ownerIndex];
+      if (!owner.tableId) sectionNode.appendChild(element('p', 'dtb-warning-text',
+        'Укажите ID таблицы, проверьте рамку и подтвердите привязку.'));
       sectionNode.appendChild(element('strong', '',
         String(owner.tableId || 'table') + ' / ' + String(owner.rowId || 'row')));
       [['tableId', 'Table ID'], ['rowId', 'Row ID'], ['nextRowId', 'Next row ID'],
@@ -1136,8 +1221,8 @@
       addOwnerControl('Ink inset', 'inkInset',
         input('number', owner.inkInset == null ? '' : owner.inkInset, { min: 0, step: 0.01 }),
         function (value) { return value === '' ? undefined : Number(value); });
-      addOwnerControl('Visual review', 'reviewStatus',
-        select(owner.reviewStatus || 'suggested', ['suggested', 'required', 'approved']), String);
+      addOwnerControl('Проверка', 'reviewStatus',
+        select(owner.reviewStatus || 'suggested', reviewOptions), String);
 
       var borders = document.createElement('textarea');
       borders.className = 'dtb-control';
@@ -1196,18 +1281,58 @@
         rootPatch('ownershipExemptions', exemptionIndex, 'reason',
           reason.value.trim() || undefined, 'edit ownership exemption');
       });
-      sectionNode.appendChild(row('Reviewed exemption reason', reason));
-      var exemptionReview = select(exemption.reviewStatus || 'suggested',
-        ['suggested', 'required', 'approved']);
+      sectionNode.appendChild(row('Причина размещения вне ячейки', reason));
+      var exemptionReview = select(exemption.reviewStatus || 'suggested', reviewOptions);
       exemptionReview.dataset.ownershipExemptionControl = 'reviewStatus';
       exemptionReview.addEventListener('change', function () {
         rootPatch('ownershipExemptions', exemptionIndex, 'reviewStatus',
           exemptionReview.value, 'review ownership exemption');
       });
-      sectionNode.appendChild(row('Visual review', exemptionReview));
+      sectionNode.appendChild(row('Проверка', exemptionReview));
     } else {
-      sectionNode.appendChild(element('p', 'dtb-warning-text',
-        'No owning cell or reviewed exemption is declared for this dynamic field.'));
+      // A detected rectangle is only a proposal. Keep the existing export
+      // gate until someone checks the geometry or explains the exemption.
+      var box = ns.schema.fieldGeometry(field);
+      var x = box.left + box.width / 2, y = box.top + box.height / 2;
+      var cell = self.viewer && self.viewer.pageIndex === field.page && (self.viewer.cells || []).find(function (c) {
+        return x >= c.left && x <= c.left + c.width && y >= c.top && y <= c.top + c.height;
+      });
+      function propose(key, label, details) {
+        var button = element('button', 'dtb-button dtb-full', label);
+        button.type = 'button';
+        button.disabled = !field.source;
+        button.dataset.proposeOwnership = key;
+        button.addEventListener('click', function () {
+          self.state.commit('propose ' + key, function (candidate) {
+            var entries = candidate[key] || (candidate[key] = []);
+            entries.push(Object.assign({ fieldId: field.id, source: field.source,
+              page: field.page, reviewStatus: 'suggested' }, details));
+          });
+        });
+        sectionNode.appendChild(button);
+      }
+      if (!field.source) sectionNode.appendChild(element('p', 'dtb-warning-text', 'Сначала выберите переменную.'));
+      if (field.type !== 'check') {
+        var bounds = cell || box;
+        propose('cellOwnership', cell ? 'Взять границы ячейки PDF' : 'Задать границы по рамке поля', {
+          bounds: { left: bounds.left, top: bounds.top, right: bounds.left + bounds.width,
+            bottom: bounds.top + bounds.height },
+          rowId: field.id, maxReviewedLines: field.maxLines || 1, canGrow: false
+        });
+      }
+      propose('ownershipExemptions', 'Обосновать размещение вне ячейки', { reason: '' });
+    }
+    if ((ownerIndex >= 0 || exemptionIndex >= 0) &&
+        !ns.identifierProtection.isFieldProtected(project, field.id)) {
+      var remove = element('button', 'dtb-button', 'Снять привязку');
+      remove.type = 'button';
+      remove.addEventListener('click', function () {
+        self.state.commit('remove cell assignment', function (candidate) {
+          if (ownerIndex >= 0) candidate.cellOwnership.splice(ownerIndex, 1);
+          if (exemptionIndex >= 0) candidate.ownershipExemptions.splice(exemptionIndex, 1);
+        });
+      });
+      sectionNode.appendChild(remove);
     }
     this.container.appendChild(sectionNode);
   };

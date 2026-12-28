@@ -25,6 +25,11 @@
         ? condition.equals.indexOf(value) !== -1
         : value === condition.equals;
     }
+    if (Object.prototype.hasOwnProperty.call(condition, 'notEquals')) {
+      return Array.isArray(condition.notEquals)
+        ? condition.notEquals.indexOf(value) === -1
+        : value !== condition.notEquals;
+    }
     return !!value;
   }
 
@@ -131,7 +136,16 @@
       lines: layout.lines.length,
       regions: layout.usedRegions.length,
       assignments: layout.lines.map(function (line) {
-        return { regionIndex: line.regionIndex, page: line.page, text: line.text };
+        var region = result.regions[line.regionIndex];
+        var declared = field.flowRegions && field.flowRegions[line.regionIndex] || field;
+        var offset = region.baselineTop - Number(declared.baselineTop);
+        return {
+          regionIndex: line.regionIndex, page: line.page, text: line.text,
+          textWidth: global.CRMDocumentEngine.textLayout.widthOf(font, line.text, layout.size) * (layout.widthScale || 1),
+          fontSize: layout.size, indent: line.lineIndex === 0 ? region.firstLineIndent || 0 : 0,
+          align: region.align, widthScale: layout.widthScale || 1,
+          lineOffset: offset + line.lineIndex * global.CRMDocumentEngine.textLayout.lineHeightAt(region, layout.size)
+        };
       }),
       formatter: result.formatter,
       value: result.value,
@@ -146,11 +160,69 @@
         ? (Array.isArray(field.equals) ? field.equals.indexOf(raw) !== -1 : raw === field.equals)
         : !!raw;
       if (field.invert) selected = !selected;
-      return { status: 'normal', label: selected ? 'Selected' : 'Unselected', profileId: profileId };
+      return { status: 'normal', selected: selected, label: selected ? 'Selected' : 'Unselected', profileId: profileId };
     }
     var font = fonts[field.font || 'legalSerif'];
     if (!font) return { status: 'error', label: 'Неизвестный шрифт', profileId: profileId };
     return analyzeTextField(project, field, payload, profileId, font);
+  }
+
+  // Canvas hints only. Compare occupied lines rather than empty parts of
+  // frames, which routinely overlap in tightly spaced printed forms.
+  function fieldConflicts(fields, fit, pageIndex, page) {
+    var issues = new Map();
+    var boxes = [];
+    var results = new Map(fit.fields.map(function (entry) { return [entry.fieldId, entry.result]; }));
+    function issue(id) {
+      if (!issues.has(id)) issues.set(id, { overlaps: new Set(), overflow: false });
+      return issues.get(id);
+    }
+    function add(id, left, top, right, bottom) {
+      if (!(left < right && top < bottom)) return;
+      if (left < -0.5 || top < -0.5 || right > page.width + 0.5 || bottom > page.height + 0.5) {
+        issue(id).overflow = true;
+      }
+      boxes.forEach(function (other) {
+        if (id === other.id) return;
+        // Ignore touching edges, rounding and sub-point glyph overshoot.
+        if (Math.min(right, other.right) - Math.max(left, other.left) <= 1 ||
+            Math.min(bottom, other.bottom) - Math.max(top, other.top) <= 1) return;
+        issue(id).overlaps.add(other.id);
+        issue(other.id).overlaps.add(id);
+      });
+      boxes.push({ id: id, left: left, top: top, right: right, bottom: bottom });
+    }
+    fields.forEach(function (field) {
+      if (field.page !== pageIndex || field.layoutMode === 'flow-reference' || field.explanatory ||
+          !visible(field, fit.payload)) return;
+      var result = results.get(field.id);
+      if (!result) return;
+      var frame = ns.schema.fieldGeometry(field);
+      if (field.type === 'check') {
+        if (result.selected) add(field.id, frame.left, frame.top, frame.left + frame.width, frame.top + frame.height);
+        return;
+      }
+      if (result.status === 'overflow') issue(field.id).overflow = true;
+      (result.assignments || []).forEach(function (line) {
+        if (line.page !== pageIndex || !line.text) return;
+        var region = field.flowRegions && field.flowRegions[line.regionIndex] || field;
+        var width = Number(region.width) - line.indent;
+        var left = Number(region.left) + line.indent +
+          global.CRMDocumentEngine.textLayout.alignOffset(line.align, line.textWidth, width);
+        var baseline = Number(region.baselineTop) - Number(region.baselineShift || 0) + line.lineOffset;
+        // Same cap-height and descent envelope as the continuation checks.
+        var top = baseline - line.fontSize * 0.7;
+        var bottom = baseline + line.fontSize * 0.216;
+        // Imported line capacities are not clipping paths. A descender can
+        // extend below the frame, but the baseline itself must stay inside.
+        if (line.textWidth > width + 0.5 || (line.regionIndex === 0 &&
+            (top < frame.top - 1 || baseline > frame.top + frame.height + 1))) {
+          issue(field.id).overflow = true;
+        }
+        add(field.id, left, top, left + line.textWidth, bottom);
+      });
+    });
+    return issues;
   }
 
   function loadProjectFonts(project) {
@@ -1400,9 +1472,12 @@
         errors.push(item('error', 'field-width', 'Ширина текстового поля должна быть положительной.', field));
       }
       var geometry = ns.schema.fieldGeometry(field);
-      var right = Number(field.left) + (type === 'check' ? Number(field.boxSize || field.glyphSize || 8.5) : Number(field.width || 0));
-      var bottom = type === 'check' ? Number(field.baselineTop) + Number(field.boxSize || field.glyphSize || 8.5) : geometry.top + geometry.height;
-      if (Number(field.left) < 0 || geometry.top < 0 || right > page.width + 0.5 || bottom > page.height + 0.5 || Number(field.baselineTop) > page.height) {
+      var right = geometry.left + geometry.width;
+      var bottom = geometry.top + geometry.height;
+      if (Number(field.left) < 0 || geometry.left < 0 || geometry.top < -1e-6 ||
+          right > page.width + 0.5 || bottom > page.height + 0.5 ||
+          Number(field.baselineTop) < 0 || Number(field.baselineTop) > page.height ||
+          geometry.baseline < 0 || geometry.baseline > page.height) {
         errors.push(item('error', 'out-of-bounds', 'Поле выходит за границы страницы.', field));
       }
       if (type !== 'static' && !field.source) errors.push(item('error', 'missing-source', 'Не указан источник.', field));
@@ -1489,8 +1564,8 @@
     return { errors: errors, warnings: warnings };
   }
 
-  function analyzeProfile(project, profileId, overrides, fonts) {
-    var payload = ns.fixtures.payloadFor(profileId, project, overrides);
+  function analyzeProfile(project, profileId, overrides, fonts, suppliedPayload) {
+    var payload = suppliedPayload || ns.fixtures.payloadFor(profileId, project, overrides);
     var renderer = global.CRMDocumentEngine.overlayRenderer;
     var productionPlan = renderer.plan(project, payload, fonts);
     return {
@@ -1630,8 +1705,9 @@
   Validation.loadProjectFonts = loadProjectFonts;
   Validation.unsupportedCharacters = unsupportedCharacters;
   Validation.analyzeField = analyzeField;
-  Validation.analyzeProfile = function (project, profileId, overrides) {
-    return loadProjectFonts(project).then(function (fonts) { return analyzeProfile(project, profileId, overrides, fonts); });
+  Validation.fieldConflicts = fieldConflicts;
+  Validation.analyzeProfile = function (project, profileId, overrides, payload) {
+    return loadProjectFonts(project).then(function (fonts) { return analyzeProfile(project, profileId, overrides, fonts, payload); });
   };
   Validation.runAll = runAll;
   Validation.structural = structural;
